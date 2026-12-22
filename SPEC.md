@@ -74,8 +74,6 @@ This is the part that must be right. A bug here loses journal entries.
   endings and trailing whitespace.
 - Hold a lock across read, change and write. Write a temp file in the same
   directory, fsync it, then `os.replace`. Preserve file permissions.
-- After each write, commit to a git repo whose git directory lives **outside**
-  the Syncthing folder. A failed commit is logged and does not fail the save.
 - If a `*.sync-conflict-*` file exists for a journal, show a banner naming it.
   Do not try to resolve it.
 
@@ -98,7 +96,7 @@ This is the part that must be right. A bug here loses journal entries.
   the app's own address.
 - Render journal text as text, never as HTML.
 - Include a web manifest so it can be added to the phone's home screen.
-- Journal directory, filename pattern and git directory are configuration.
+- Journal directory, filename pattern and state directory are configuration.
 
 Recommend `(global-auto-revert-mode 1)` in Emacs, so that open buffers pick up
 the app's changes.
@@ -120,7 +118,7 @@ the app's changes.
    dictation, before more is built.
 3. + Todo, editing, TODO toggle.
 4. Scroll-back, month picker, open todos.
-5. Drafts and retry, conflict banner, git commits.
+5. Drafts and retry, conflict banner.
 6. systemd and `tailscale serve`. Switch to the real personal journal only now.
 
 ## Not in v1

@@ -210,7 +210,7 @@ class Document:
 
     def days(self) -> list[DayRef]:
         """Date-headed days in file order. Entries under other level-2
-        headings (such as "2026-01 Some time") are not listed."""
+        headings (such as "2026-01 Undated") are not listed."""
         out: list[DayRef] = []
         current = None
         for i, block in enumerate(self.blocks):

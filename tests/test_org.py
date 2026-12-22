@@ -1,8 +1,8 @@
 """Tests for the journal parser and writer.
 
-The round-trip and edit tests also run against a copy of a real journal:
-JOURNAL_SAMPLE names it, defaulting to ~/org/journal-2026.org. The original is
-only ever read; the tests work on a copy in a temp directory.
+The round-trip and edit tests can also run against a copy of a real journal:
+set JOURNAL_SAMPLE to its path. The original is only ever read; the tests
+work on a copy in a temp directory. Without it, those tests are skipped.
 """
 
 import datetime as dt
@@ -26,7 +26,7 @@ from journal.org import (
     toggle_todo,
 )
 
-REAL_SAMPLE = os.environ.get("JOURNAL_SAMPLE", os.path.expanduser("~/org/journal-2026.org"))
+REAL_SAMPLE = os.environ.get("JOURNAL_SAMPLE", "")
 
 SAMPLE_LINES = [
     "#+STARTUP: show2levels",
@@ -85,7 +85,7 @@ class TempJournal(unittest.TestCase):
 
 
 class ParseTests(unittest.TestCase):
-    @unittest.skipUnless(os.path.exists(REAL_SAMPLE), "no real journal sample")
+    @unittest.skipUnless(REAL_SAMPLE and os.path.exists(REAL_SAMPLE), "set JOURNAL_SAMPLE to test a real journal")
     def test_real_journal_round_trips(self):
         with tempfile.TemporaryDirectory() as tmp:
             copy = shutil.copy(REAL_SAMPLE, tmp)
@@ -133,7 +133,7 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(doc.block_text(todo), "*** TODO Call the bank\n")
 
     def test_non_date_day_is_kept_but_not_listed(self):
-        text = "* 2026-01 January\n** 2026-01 Some time\n*** loose\n** 2026-01-15 Thursday\n*** a\n"
+        text = "* 2026-01 January\n** 2026-01 Undated\n*** loose\n** 2026-01-15 Thursday\n*** a\n"
         doc = Document(text)
         self.assertEqual([d.key for d in doc.days()], ["2026-01-15"])
         self.assertEqual(doc.text(), text)
@@ -282,13 +282,13 @@ class EditTests(TempJournal):
                     before[:start] + f"*** Changed{newline}new body {newline}" + before[start + len(old):],
                 )
 
-    @unittest.skipUnless(os.path.exists(REAL_SAMPLE), "no real journal sample")
+    @unittest.skipUnless(REAL_SAMPLE and os.path.exists(REAL_SAMPLE), "set JOURNAL_SAMPLE to test a real journal")
     def test_edit_real_journal_copy_changes_no_other_bytes(self):
-        path = shutil.copy(REAL_SAMPLE, os.path.join(self.dir, "journal-2026.org"))
-        journal = Journal(self.dir, os.path.join(self.tmp, "state"), pattern="journal-{year}.org")
-        with open(path, "rb") as f:
-            before = f.read()
-        doc = Document(before.decode("utf-8", "surrogateescape"))
+        with open(REAL_SAMPLE, "rb") as f:
+            doc = Document(f.read().decode("utf-8", "surrogateescape"))
+        year = doc.days()[0].key[:4]  # edits go to the file named for the day's year
+        path = shutil.copy(REAL_SAMPLE, os.path.join(self.dir, f"sample-{year}.org"))
+        journal = Journal(self.dir, os.path.join(self.tmp, "state"), pattern="sample-{year}.org")
         days = [d for d in doc.days() if d.entries]
         for day in (days[0], days[len(days) // 2], days[-1]):
             with self.subTest(day=day.key):

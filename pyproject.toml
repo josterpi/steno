@@ -2,6 +2,9 @@
 name = "journal"
 version = "0.1.0"
 description = "Phone-first web page for a personal org-mode journal"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Jeremy Osterhouse", email = "129221+josterpi@users.noreply.github.com" }
 ]

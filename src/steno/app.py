@@ -1,22 +1,22 @@
-"""The journal web app: a JSON API over journal.org plus one static page.
+"""Steno, the journal web app: a JSON API over steno.org plus one static page.
 
 Configuration comes from environment variables:
 
-  JOURNAL_DIR        directory holding the yearly journal files (required)
-  JOURNAL_PATTERN    file name pattern, default personal-{year}.org
-  JOURNAL_STATE_DIR  lock and recent entry IDs; keep it outside the Syncthing
-                     folder. Default ~/.local/state/journal
-  JOURNAL_ORIGINS    extra allowed origins for writes, comma separated, e.g.
+  STENO_DIR          directory holding the yearly journal files (required)
+  STENO_PATTERN      file name pattern, default personal-{year}.org
+  STENO_STATE_DIR    lock and recent entry IDs; keep it outside the Syncthing
+                     folder. Default ~/.local/state/steno
+  STENO_ORIGINS      extra allowed origins for writes, comma separated, e.g.
                      https://host.tailnet.ts.net (needed behind a proxy that
                      rewrites the Host header)
-  JOURNAL_ALLOWED_LOGINS
+  STENO_ALLOWED_LOGINS
                      Tailscale logins allowed in, comma separated. Everyone
                      else gets 403. Reads the Tailscale-User-Login header, so
                      the app must be reachable only through tailscale serve,
                      which sets that header and drops any the client sent.
                      Unset means no check.
-  JOURNAL_HOST       default 127.0.0.1
-  JOURNAL_PORT       default 8765
+  STENO_HOST         default 127.0.0.1
+  STENO_PORT         default 8765
 """
 
 from __future__ import annotations
@@ -75,21 +75,21 @@ def create_app(
 ) -> Flask:
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     if journal is None:
-        directory = os.environ.get("JOURNAL_DIR")
+        directory = os.environ.get("STENO_DIR")
         if not directory:
-            raise SystemExit("Set JOURNAL_DIR to the directory holding the journal files.")
+            raise SystemExit("Set STENO_DIR to the directory holding the journal files.")
         journal = Journal(
             directory,
-            os.environ.get("JOURNAL_STATE_DIR", os.path.expanduser("~/.local/state/journal")),
-            pattern=os.environ.get("JOURNAL_PATTERN", "personal-{year}.org"),
+            os.environ.get("STENO_STATE_DIR", os.path.expanduser("~/.local/state/steno")),
+            pattern=os.environ.get("STENO_PATTERN", "personal-{year}.org"),
         )
     if origins is None:
-        origins = [o.strip().rstrip("/") for o in os.environ.get("JOURNAL_ORIGINS", "").split(",") if o.strip()]
+        origins = [o.strip().rstrip("/") for o in os.environ.get("STENO_ORIGINS", "").split(",") if o.strip()]
 
-    if allowed_logins is None and "JOURNAL_ALLOWED_LOGINS" in os.environ:
-        allowed_logins = os.environ["JOURNAL_ALLOWED_LOGINS"].split(",")
+    if allowed_logins is None and "STENO_ALLOWED_LOGINS" in os.environ:
+        allowed_logins = os.environ["STENO_ALLOWED_LOGINS"].split(",")
         if not any(login.strip() for login in allowed_logins):
-            raise SystemExit("JOURNAL_ALLOWED_LOGINS is set but names nobody.")
+            raise SystemExit("STENO_ALLOWED_LOGINS is set but names nobody.")
     allowed = None if allowed_logins is None else {s.strip().lower() for s in allowed_logins if s.strip()}
 
     @app.before_request
@@ -294,7 +294,7 @@ def entry_ref(body: dict) -> tuple[str, int]:
 def main() -> None:
     app = create_app()
     app.run(
-        host=os.environ.get("JOURNAL_HOST", "127.0.0.1"),
-        port=int(os.environ.get("JOURNAL_PORT", "8765")),
+        host=os.environ.get("STENO_HOST", "127.0.0.1"),
+        port=int(os.environ.get("STENO_PORT", "8765")),
         threaded=True,
     )

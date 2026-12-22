@@ -1,4 +1,4 @@
-# Journal web app: v1 spec
+# Steno: v1 spec
 
 A phone-first web page for a personal org-mode journal. One user, reached over
 Tailscale. The org file is the only data store. Emacs edits the same file, and
@@ -92,6 +92,9 @@ This is the part that must be right. A bug here loses journal entries.
 
 - Docker Compose: the app, plus a Tailscale sidecar that is its own machine on
   the tailnet. No published ports.
+- One instance per journal, each with its own containers, state and tailnet name.
+  The personal journal is the instance `scratch`. There is no switching between
+  journals inside the app.
 - Exposed to the tailnet over HTTPS with `tailscale serve`. Never use Funnel.
 - No login page; Tailscale is the access control. Only the configured Tailscale
   login is let in. Reject writes whose `Origin` is not

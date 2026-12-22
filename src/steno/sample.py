@@ -1,6 +1,6 @@
 """Write a fictional sample journal, for development and demos.
 
-    uv run python -m journal.sample DIR [--days N] [--newline cr|lf|crlf]
+    uv run python -m steno.sample DIR [--days N] [--newline cr|lf|crlf]
 
 Creates personal-{year}.org files in DIR covering the N days up to yesterday
 (default: from 1 January last year), so scrolling back crosses a year file.

@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from journal.app import create_app
-from journal.org import Journal
+from steno.app import create_app
+from steno.org import Journal
 
 ORIGIN = "http://localhost"
 
@@ -64,7 +64,7 @@ class LoginTests(AppBase):
         self.assertEqual(self.read(), TEXT)
 
     def test_empty_setting_refuses_to_start(self):
-        with mock.patch.dict(os.environ, {"JOURNAL_ALLOWED_LOGINS": " , "}):
+        with mock.patch.dict(os.environ, {"STENO_ALLOWED_LOGINS": " , "}):
             with self.assertRaises(SystemExit):
                 create_app(Journal(self.tmp, os.path.join(self.tmp, ".state")), origins=[])
 

@@ -1,11 +1,12 @@
-# The journal app and a Tailscale sidecar. See "Deploying" in README.md.
-name: journal
+# One Steno instance: the app and a Tailscale sidecar. Each journal is its own
+# instance, with its own settings file. See "Deploying" in README.md.
+#   docker compose --env-file instances/NAME.env up -d --build
 
 services:
   tailscale:
     image: tailscale/tailscale:stable
     environment:
-      TS_HOSTNAME: ${TS_HOSTNAME:-journal}
+      TS_HOSTNAME: ${COMPOSE_PROJECT_NAME}
       TS_AUTHKEY: ${TS_AUTHKEY:-}   # empty: log in with the URL in the logs
       TS_AUTH_ONCE: "true"
       TS_STATE_DIR: /var/lib/tailscale
@@ -22,18 +23,19 @@ services:
   # reached only through the sidecar.
   app:
     build: .
-    user: "${JOURNAL_UID:-1000}:${JOURNAL_GID:-1000}"
+    image: steno
+    user: "${STENO_UID:-1000}:${STENO_GID:-1000}"
     environment:
-      JOURNAL_ALLOWED_LOGINS: ${JOURNAL_ALLOWED_LOGINS:?set it in .env}
-      JOURNAL_PATTERN: ${JOURNAL_PATTERN:-personal-{year}.org}
+      STENO_ALLOWED_LOGINS: ${STENO_ALLOWED_LOGINS:?use --env-file instances/NAME.env}
+      STENO_PATTERN: ${STENO_PATTERN:-personal-{year}.org}
       TZ: ${TZ:-UTC}
     volumes:
       - type: bind
-        source: ${JOURNAL_DIR:?set it in .env}
+        source: ${STENO_DIR:?use --env-file instances/NAME.env}
         target: /journal
         bind:
           create_host_path: false
-      - journal-state:/state
+      - steno-state:/state
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -41,4 +43,4 @@ services:
 
 volumes:
   tailscale-state:
-  journal-state:
+  steno-state:

@@ -5,8 +5,8 @@ import os
 import tempfile
 import unittest
 
-from journal import sample
-from journal.org import Document, heading_level
+from steno import sample
+from steno.org import Document, heading_level
 
 
 class SampleTests(unittest.TestCase):

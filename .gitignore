@@ -8,4 +8,4 @@ __pycache__/
 /dev-data/
 
 # Deployment settings
-/.env
+/instances/

@@ -1,5 +1,5 @@
 [project]
-name = "journal"
+name = "steno"
 version = "0.1.0"
 description = "Phone-first web page for a personal org-mode journal"
 readme = "README.md"
@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-journal = "journal.app:main"
+steno = "steno.app:main"
 
 [build-system]
 requires = ["uv_build>=0.11.6,<0.12.0"]

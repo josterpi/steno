@@ -1,7 +1,7 @@
 """Tests for the journal parser and writer.
 
 The round-trip and edit tests can also run against a copy of a real journal:
-set JOURNAL_SAMPLE to its path. The original is only ever read; the tests
+set STENO_SAMPLE to its path. The original is only ever read; the tests
 work on a copy in a temp directory. Without it, those tests are skipped.
 """
 
@@ -15,7 +15,7 @@ import tempfile
 import threading
 import unittest
 
-from journal.org import (
+from steno.org import (
     Conflict,
     Document,
     EntryError,
@@ -26,7 +26,7 @@ from journal.org import (
     toggle_todo,
 )
 
-REAL_SAMPLE = os.environ.get("JOURNAL_SAMPLE", "")
+REAL_SAMPLE = os.environ.get("STENO_SAMPLE", "")
 
 SAMPLE_LINES = [
     "#+STARTUP: show2levels",
@@ -85,7 +85,7 @@ class TempJournal(unittest.TestCase):
 
 
 class ParseTests(unittest.TestCase):
-    @unittest.skipUnless(REAL_SAMPLE and os.path.exists(REAL_SAMPLE), "set JOURNAL_SAMPLE to test a real journal")
+    @unittest.skipUnless(REAL_SAMPLE and os.path.exists(REAL_SAMPLE), "set STENO_SAMPLE to test a real journal")
     def test_real_journal_round_trips(self):
         with tempfile.TemporaryDirectory() as tmp:
             copy = shutil.copy(REAL_SAMPLE, tmp)
@@ -282,7 +282,7 @@ class EditTests(TempJournal):
                     before[:start] + f"*** Changed{newline}new body {newline}" + before[start + len(old):],
                 )
 
-    @unittest.skipUnless(REAL_SAMPLE and os.path.exists(REAL_SAMPLE), "set JOURNAL_SAMPLE to test a real journal")
+    @unittest.skipUnless(REAL_SAMPLE and os.path.exists(REAL_SAMPLE), "set STENO_SAMPLE to test a real journal")
     def test_edit_real_journal_copy_changes_no_other_bytes(self):
         with open(REAL_SAMPLE, "rb") as f:
             doc = Document(f.read().decode("utf-8", "surrogateescape"))

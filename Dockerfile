@@ -13,6 +13,6 @@ RUN uv sync --frozen --no-dev --no-editable
 # volume mounted here has to be writable by any user.
 RUN install -d -m 1777 /state
 
-ENV JOURNAL_DIR=/journal JOURNAL_STATE_DIR=/state JOURNAL_HOST=0.0.0.0
+ENV STENO_DIR=/journal STENO_STATE_DIR=/state STENO_HOST=0.0.0.0
 USER 1000:1000
-CMD ["/app/.venv/bin/journal"]
+CMD ["/app/.venv/bin/steno"]

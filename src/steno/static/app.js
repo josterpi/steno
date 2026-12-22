@@ -43,8 +43,8 @@ const state = {
 // reload, a closed tab or a dead battery loses nothing. Each is cleared only
 // once the server has confirmed the save (or the user discards it).
 
-const DRAFT_KEY = "journal.draft";
-const OUTBOX_KEY = "journal.outbox";
+const DRAFT_KEY = "steno.draft";
+const OUTBOX_KEY = "steno.outbox";
 let storageWorks = true;
 
 function readStored(key, fallback) {
@@ -1042,7 +1042,7 @@ function syncStatusTapped() {
 
 // Dismissing the banner remembers which conflict files it named. A new one
 // brings the banner back; until then a red icon in the top bar stands in for it.
-const DISMISSED_KEY = "journal.dismissedConflicts";
+const DISMISSED_KEY = "steno.dismissedConflicts";
 
 function conflictsDismissed() {
   const dismissed = readStored(DISMISSED_KEY, []);

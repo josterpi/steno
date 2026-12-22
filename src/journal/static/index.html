@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f7f5f0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+  <title>Journal</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <p id="loading" class="notice">Loading…</p>
+    <div id="days"></div>
+
+    <form id="composer" class="composer" hidden>
+      <label for="composer-text" class="composer-label">New entry</label>
+      <textarea id="composer-text" rows="8"
+                autocapitalize="sentences" autocomplete="off" autocorrect="on" spellcheck="true"></textarea>
+      <div class="composer-actions">
+        <span id="composer-status" class="status" role="status" aria-live="polite"></span>
+        <button type="button" id="composer-cancel" class="secondary">Cancel</button>
+        <button type="submit" id="composer-save" class="primary">Save</button>
+      </div>
+    </form>
+  </main>
+
+  <nav id="bar" class="bar">
+    <span id="bar-status" class="status" role="status" aria-live="polite"></span>
+    <button type="button" id="add-entry" class="primary">+ Entry</button>
+  </nav>
+</body>
+</html>

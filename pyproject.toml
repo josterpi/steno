@@ -6,7 +6,12 @@ authors = [
     { name = "Jeremy Osterhouse", email = "129221+josterpi@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "flask>=3.1.3",
+]
+
+[project.scripts]
+journal = "journal.app:main"
 
 [build-system]
 requires = ["uv_build>=0.11.6,<0.12.0"]

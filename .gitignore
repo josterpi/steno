@@ -3,3 +3,6 @@
 .venv/
 __pycache__/
 *.pyc
+
+# Development copies of journal files
+/dev-data/

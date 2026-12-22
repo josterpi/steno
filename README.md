@@ -19,6 +19,8 @@ to named Tailscale users.
   continue on Enter, like Google Keep; Enter on an empty item ends the list.
 - **TODO / DONE:** tap the keyword to toggle it. Marking done adds a
   `CLOSED: [...]` line, as Emacs does.
+- **Checkboxes:** `- [ ]` items show as checkboxes. Tap one to save it as
+  `- [X]`, or back; tap anywhere else in the entry to edit the text.
 - **Scrolling back** loads earlier days, continuing into last year's file.
   A month picker jumps to any month.
 - **Open todos** from this year and last year, each linking to its day.

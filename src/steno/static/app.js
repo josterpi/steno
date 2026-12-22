@@ -199,8 +199,34 @@ function renderEntry(key, entry, onOpen) {
   article.setAttribute("aria-label", title);
 
   article.append(heading);
-  if (body.some((line) => line.trim())) article.append(el("pre", "entry-body", body.join("\n")));
+  if (body.some((line) => line.trim())) article.append(renderBody(key, entry, body, lines.length - body.length));
   return article;
+}
+
+/** Entry text, with "- [ ]" items as checkboxes. `first` is the body's line number in the entry. */
+function renderBody(key, entry, body, first) {
+  const pre = el("pre", "entry-body");
+  body.forEach((line, i) => {
+    if (i) pre.append("\n");
+    const m = line.match(LIST_ITEM);
+    if (!m || !/^\[[ xX]\]/.test(m[6] ?? "")) { // "[-]" (partly done) stays as text
+      pre.append(line);
+      return;
+    }
+    const at = m[0].length - m[6].length;
+    const rest = line.slice(at + 3);
+    const box = el("input");
+    box.type = "checkbox";
+    box.checked = line[at + 1] !== " ";
+    box.setAttribute("aria-label", rest.trim());
+    box.addEventListener("change", () => tickItem(key, entry, first + i, at + 1, box));
+    // The label is a larger tap target. Taps on it must not open the editor.
+    const target = el("label", "check");
+    target.addEventListener("click", (e) => e.stopPropagation());
+    target.append(box);
+    pre.append(m[2] ? m[1] : line.slice(0, at), target, rest); // the box replaces a "-", not a number
+  });
+  return pre;
 }
 
 function autosize(textarea) {
@@ -290,7 +316,7 @@ function renderPending(item) {
     setBarStatus(item.error ? `Not saved: ${item.error}` : "This entry is not saved yet. It will be retried.", true);
   });
   card.classList.add("pending");
-  card.querySelectorAll(".keyword").forEach((k) => { k.disabled = true; });
+  card.querySelectorAll(".keyword, .check input").forEach((k) => { k.disabled = true; });
   const note = el("p", "pending-note", item.error ? `Not saved: ${item.error}` : "Not saved yet. Retrying…");
   if (item.error) note.append(" ", button("link", "Edit it", () => reopenOutboxItem(item)));
   card.append(note);
@@ -860,6 +886,7 @@ async function save(kind) {
   setEditorStatus("Saving…");
   enableEditorButtons(false);
 
+  await ticksSaved; // the text being edited may include a tick still on its way
   let result;
   const creating = ed.mode === "new" || kind === "asNew";
   if (creating) ed.newId ??= ed.mode === "new" ? ed.id : newId();
@@ -945,15 +972,77 @@ async function save(kind) {
   renderSyncStatus();
 }
 
+// Ticks show at once and are saved one after another, because each save names
+// the entry by the text the one before it left.
+let ticks = []; // waiting or being saved: [{key, entry, box, original, occurrence, text}]
+let ticksSaved = Promise.resolve();
+
+/** Tick or untick the checkbox whose mark is at `column` of `line` in the entry. */
+function tickItem(key, entry, line, column, box) {
+  const lines = entry.text.split("\n");
+  lines[line] = lines[line].slice(0, column) + (box.checked ? "X" : " ") + lines[line].slice(column + 1);
+  const tick = { key, entry, box, original: entry.text, occurrence: entry.occurrence, text: lines.join("\n") };
+  entry.text = tick.text;
+  recount(key);
+  ticks.push(tick);
+  setBarStatus("Saving…");
+  ticksSaved = ticksSaved.then(() => saveTick(tick));
+}
+
+/** Identical entries in a day are told apart by their count, which a tick can change. */
+function recount(key) {
+  const entries = state.view === "todos" ? (state.todos ?? []).filter((t) => t.key === key)
+                                         : state.days.find((d) => d.key === key)?.entries ?? [];
+  const seen = new Map();
+  for (const e of entries) {
+    e.occurrence = seen.get(e.text) ?? 0;
+    seen.set(e.text, e.occurrence + 1);
+  }
+}
+
+async function saveTick(tick) {
+  if (!ticks.includes(tick)) return; // undone when an earlier one failed
+  const { key, original, occurrence, text } = tick;
+  const result = await api("PUT", "/api/entries", { date: key, original, occurrence, text });
+  if (result.ok) {
+    ticks.shift();
+    // Redraw after the last one: the answer to this one lacks the ticks still waiting.
+    if (ticks.length) return;
+    state.savedAt = Date.now();
+    await showChangedDay(result.data.day);
+    setBarStatus("Saved", false, true);
+    return;
+  }
+  // Undo this tick and those waiting behind it.
+  for (const t of ticks.reverse()) {
+    t.entry.text = t.original;
+    t.entry.occurrence = t.occurrence;
+    t.box.checked = !t.box.checked;
+    recount(t.key);
+  }
+  ticks = [];
+  if (result.status === 409 && result.data.day) {
+    await showChangedDay(result.data.day);
+    setBarStatus("Not saved: that entry had changed. Showing it as it is now.", true);
+  } else {
+    setBarStatus(failureMessage(result).replace(" Tap Save to try again.", ""), true);
+  }
+}
+
+async function showChangedDay(day) {
+  upsertDay(day);
+  if (state.view === "journal") refreshDay(day.key);
+  else await refreshTodos();
+}
+
 async function toggleTodo(key, entry) {
   setBarStatus("Saving…");
+  await ticksSaved;
   const result = await api("POST", "/api/entries/toggle", {
     date: key, original: entry.text, occurrence: entry.occurrence, now: localDateTime(new Date()),
   });
   if (result.ok || (result.status === 409 && result.data.day)) {
-    upsertDay(result.data.day);
-    if (state.view === "journal") refreshDay(key);
-    else await refreshTodos();
+    await showChangedDay(result.data.day);
     if (result.ok) setBarStatus("Saved", false, true);
     else setBarStatus("Not saved: that entry had changed. Showing it as it is now.", true);
   } else {

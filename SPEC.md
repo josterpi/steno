@@ -50,6 +50,8 @@ Body text, lists, anything.
 - A month picker jumps to any month.
 - Tap a day to fold or unfold it. Tap an entry to edit it in place.
 - Tap a `TODO` keyword to make it `DONE`, and again to reverse it.
+- `- [ ]` list items show as checkboxes. Tapping one saves it as `- [X]`, or
+  back; tapping elsewhere in the entry edits it.
 - **+ Entry** and **+ Todo** are fixed at the bottom, within thumb reach. Each
   opens a textarea with the heading already started and the cursor in place.
 

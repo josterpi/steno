@@ -11,10 +11,27 @@
   <script src="/static/app.js" defer></script>
 </head>
 <body>
+  <header class="top">
+    <select id="month-picker" aria-label="Jump to month">
+      <option value="">Jump to month…</option>
+    </select>
+    <button type="button" id="view-toggle" class="secondary">Todos</button>
+  </header>
+
   <main>
-    <p id="loading" class="notice">Loading…</p>
-    <div id="days"></div>
-    <div id="new-slot"></div>
+    <div id="journal-view">
+      <div id="top-sentinel" class="sentinel"></div>
+      <p id="loading" class="notice">Loading…</p>
+      <div id="days"></div>
+      <div id="bottom-sentinel" class="sentinel"></div>
+      <div id="new-slot"></div>
+    </div>
+
+    <section id="todos-view" hidden>
+      <h2 class="view-title">Open todos</h2>
+      <p class="view-hint">From this year and last year. Tap one to go to its day.</p>
+      <div id="todo-list"></div>
+    </section>
   </main>
 
   <nav id="bar" class="bar">

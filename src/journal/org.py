@@ -392,6 +392,15 @@ class Journal:
         # Resolve symlinks so a write replaces the target, not the link.
         return os.path.realpath(os.path.join(self.directory, self.pattern.format(year=year)))
 
+    def years(self) -> list[int]:
+        """Years that have a journal file, oldest first."""
+        name = re.compile(re.escape(self.pattern).replace(re.escape("{year}"), r"(\d{4})"))
+        try:
+            names = os.listdir(self.directory)
+        except FileNotFoundError:
+            return []
+        return sorted(int(m.group(1)) for n in names if (m := name.fullmatch(n)))
+
     def read(self, year: int) -> Document | None:
         try:
             with open(self.path(year), "rb") as f:

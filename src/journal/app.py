@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import re
 from urllib.parse import urlsplit
 
 from flask import Flask, abort, jsonify, request, send_from_directory
@@ -24,6 +25,11 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 from .org import Busy, Conflict, Document, EntryError, Journal
 
 RECENT_DAYS = 7
+TODO = re.compile(r"\*\*\* TODO(?=[ \t\n]|$)")
+
+
+def has_content(day: dict) -> bool:
+    return bool(day["entries"]) or bool(day["pre_text"].strip())
 
 
 def day_payloads(doc: Document | None) -> dict[str, dict]:
@@ -100,19 +106,99 @@ def create_app(journal: Journal | None = None, origins: list[str] | None = None)
     def index():
         return send_from_directory(app.static_folder, "index.html")
 
-    @app.get("/api/journal")
-    def recent():
-        """The most recent days that have entries, plus today."""
-        today = parse_date(request.args.get("today") or dt.date.today().isoformat())
-        days = day_payloads(journal.read(today.year))
-        with_entries = sorted(
-            (d for d in days.values() if d["entries"] and d["key"] <= today.isoformat()),
+    # -- reading --
+    #
+    # Days are listed if they have entries or text under the day heading.
+    # A day is read from its own year's file, the one writes go to.
+
+    def year_days(year: int) -> list[dict]:
+        days = day_payloads(journal.read(year)).values()
+        return sorted(
+            (d for d in days if d["key"].startswith(f"{year}-") and has_content(d)),
             key=lambda d: d["key"],
         )
-        recent_days = with_entries[-RECENT_DAYS:]
-        if not recent_days or recent_days[-1]["key"] != today.isoformat():
-            recent_days.append(days.get(today.isoformat(), empty_day(today.isoformat())))
-        return jsonify(today=today.isoformat(), days=recent_days)
+
+    def days_before(key: str, count: int) -> tuple[list[dict], bool]:
+        """The last `count` days before key, and whether there are earlier ones."""
+        found: list[dict] = []
+        for year in reversed([y for y in journal.years() if y <= int(key[:4])]):
+            found = [d for d in year_days(year) if d["key"] < key] + found
+            if len(found) > count:
+                break
+        return found[-count:] if count else [], len(found) > count
+
+    def days_after(key: str, count: int) -> tuple[list[dict], bool]:
+        """The first `count` days after key, and whether there are later ones."""
+        found: list[dict] = []
+        for year in [y for y in journal.years() if y >= int(key[:4])]:
+            found += [d for d in year_days(year) if d["key"] > key]
+            if len(found) > count:
+                break
+        return found[:count], len(found) > count
+
+    def count_arg() -> int:
+        try:
+            return max(1, min(int(request.args.get("count", RECENT_DAYS)), 100))
+        except ValueError:
+            abort(400, description="count must be a number.")
+
+    @app.get("/api/journal")
+    def recent():
+        """The most recent days that have entries, plus today. Continues into
+        the previous year's file early in January."""
+        today = parse_date(request.args.get("today") or dt.date.today().isoformat())
+        key = today.isoformat()
+        days, more_before = days_before(key, RECENT_DAYS)
+        today_day = next((d for d in year_days(today.year) if d["key"] == key), empty_day(key))
+        return jsonify(today=key, days=days + [today_day], more_before=more_before, more_after=False)
+
+    @app.get("/api/days")
+    def more_days():
+        """Days before ?before=KEY or after ?after=KEY, for scrolling."""
+        count = count_arg()
+        if request.args.get("before"):
+            key = parse_date(request.args["before"]).isoformat()
+            days, more = days_before(key, count)
+            return jsonify(days=days, more_before=more)
+        if request.args.get("after"):
+            key = parse_date(request.args["after"]).isoformat()
+            days, more = days_after(key, count)
+            return jsonify(days=days, more_after=more)
+        abort(400, description="Give before or after.")
+
+    @app.get("/api/months")
+    def months():
+        """Every month with days in it, oldest first, for the month picker."""
+        counts: dict[str, int] = {}
+        for year in journal.years():
+            for day in year_days(year):
+                counts[day["key"][:7]] = counts.get(day["key"][:7], 0) + 1
+        return jsonify(months=[{"month": m, "days": n} for m, n in sorted(counts.items())])
+
+    @app.get("/api/month")
+    def month():
+        """All days of ?month=YYYY-MM."""
+        value = request.args.get("month") or ""
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", value):
+            abort(400, description="A month like 2027-01 is required.")
+        days = [d for d in year_days(int(value[:4])) if d["key"].startswith(value + "-")]
+        return jsonify(
+            days=days,
+            more_before=days_before(f"{value}-01", 1)[0] != [],
+            more_after=days_after(f"{value}-32", 1)[0] != [],
+        )
+
+    @app.get("/api/todos")
+    def todos():
+        """Open todos from this year's and last year's files, oldest first."""
+        today = parse_date(request.args.get("today") or dt.date.today().isoformat())
+        found = []
+        for year in (today.year - 1, today.year):
+            for day in year_days(year):
+                for entry in day["entries"]:
+                    if TODO.match(entry["text"]):
+                        found.append({"key": day["key"], **entry})
+        return jsonify(todos=found)
 
     @app.post("/api/entries")
     def create():

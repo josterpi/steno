@@ -45,26 +45,31 @@ class AppTests(AppBase):
     def test_recent_days_plus_today(self):
         data = self.client.get("/api/journal?today=2027-01-20").get_json()
         keys = [d["key"] for d in data["days"]]
-        # 7 most recent days with entries (01-11 has none), then today.
-        self.assertEqual(keys, ["2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08",
-                                "2027-01-09", "2027-01-10", "2027-01-12", "2027-01-20"])
+        # 7 most recent days with content (01-11 has only pre-text), then today.
+        self.assertEqual(keys, ["2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09",
+                                "2027-01-10", "2027-01-11", "2027-01-12", "2027-01-20"])
+        self.assertTrue(data["more_before"])
+        self.assertFalse(data["more_after"])
         self.assertEqual(data["days"][-1]["entries"], [])
         same = data["days"][-2]["entries"]
         self.assertEqual([(e["text"], e["occurrence"]) for e in same],
                          [("*** Same\n", 0), ("*** Same\n", 1), ("*** <b>not html</b>\n", 0)])
 
-    def test_today_with_entries_not_repeated(self):
+    def test_today_with_entries_comes_last_once(self):
         keys = [d["key"] for d in self.client.get("/api/journal?today=2027-01-12").get_json()["days"]]
         self.assertEqual(keys[-1], "2027-01-12")
-        self.assertEqual(len(keys), 7)
+        self.assertEqual(keys.count("2027-01-12"), 1)
+        self.assertEqual(len(keys), 8)
 
     def test_today_with_only_pre_text_is_shown(self):
         day = self.client.get("/api/journal?today=2027-01-11").get_json()["days"][-1]
         self.assertEqual(day, {"key": "2027-01-11", "pre_text": "Pre-text only, no entries.\n", "entries": []})
 
-    def test_missing_year_file(self):
+    def test_new_year_continues_into_last_years_file(self):
         data = self.client.get("/api/journal?today=2028-01-01").get_json()
-        self.assertEqual(data["days"], [{"key": "2028-01-01", "pre_text": "", "entries": []}])
+        keys = [d["key"] for d in data["days"]]
+        self.assertEqual(keys, ["2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09",
+                                "2027-01-10", "2027-01-11", "2027-01-12", "2028-01-01"])
 
     def test_create_and_retry(self):
         body = {"id": "abc123", "date": "2027-01-11", "text": "*** Hello\n[2027-01-11 Mon 08:00]\n"}
@@ -178,6 +183,96 @@ class EditAndToggleTests(AppBase):
         r = self.client.get("/")
         self.assertIn(b"+ Todo", r.data)
         r.close()
+
+
+LAST_YEAR = "\n".join([
+    "* 2026-11 November",
+    "** 2026-11-30 Monday",
+    "*** TODO Old open todo",
+    "** 2026-11-02 Monday",  # out of order in the file: listed in date order
+    "*** November entry",
+    "* 2026-12 December",
+    "** 2026-12-30 Wednesday",
+    "*** DONE Closed one",
+    "CLOSED: [2026-12-30 Wed 10:00]",
+    "*** TODO Year-end todo",
+    "** 2026-12-31 Thursday",
+    "** 2027-01-01 Friday",  # misplaced day: belongs to the 2027 file
+    "*** misplaced",
+]) + "\n"
+
+
+class BrowseTests(AppBase):
+    def setUp(self):
+        super().setUp()
+        with open(os.path.join(self.tmp, "personal-2026.org"), "w") as f:
+            f.write(LAST_YEAR)
+        with open(os.path.join(self.tmp, "personal-notes.org"), "w") as f:
+            f.write("* not a journal\n")
+
+    def get(self, url):
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        return r.get_json()
+
+    def keys(self, data):
+        return [d["key"] for d in data["days"]]
+
+    def test_before_crosses_into_last_year(self):
+        data = self.get("/api/days?before=2027-01-02&count=4")
+        # Empty 2026-12-31 has no content, and the misplaced 2027 day in the 2026 file is skipped.
+        self.assertEqual(self.keys(data), ["2026-11-02", "2026-11-30", "2026-12-30", "2027-01-01"])
+        self.assertFalse(data["more_before"])
+        data = self.get("/api/days?before=2027-01-02&count=2")
+        self.assertEqual(self.keys(data), ["2026-12-30", "2027-01-01"])
+        self.assertTrue(data["more_before"])
+
+    def test_before_start_of_journal(self):
+        data = self.get("/api/days?before=2026-11-02")
+        self.assertEqual((data["days"], data["more_before"]), ([], False))
+
+    def test_after(self):
+        data = self.get("/api/days?after=2026-11-30&count=3")
+        self.assertEqual(self.keys(data), ["2026-12-30", "2027-01-01", "2027-01-02"])
+        self.assertTrue(data["more_after"])
+        data = self.get("/api/days?after=2027-01-10")
+        self.assertEqual(self.keys(data), ["2027-01-11", "2027-01-12"])
+        self.assertFalse(data["more_after"])
+
+    def test_days_needs_a_direction(self):
+        self.assertEqual(self.client.get("/api/days").status_code, 400)
+        self.assertEqual(self.client.get("/api/days?before=nope").status_code, 400)
+
+    def test_months(self):
+        self.assertEqual(self.get("/api/months")["months"], [
+            {"month": "2026-11", "days": 2}, {"month": "2026-12", "days": 1},
+            {"month": "2027-01", "days": 12},
+        ])
+
+    def test_month(self):
+        data = self.get("/api/month?month=2026-12")
+        self.assertEqual(self.keys(data), ["2026-12-30"])
+        self.assertTrue(data["more_before"])
+        self.assertTrue(data["more_after"])
+        data = self.get("/api/month?month=2026-11")
+        self.assertEqual(self.keys(data), ["2026-11-02", "2026-11-30"])
+        self.assertFalse(data["more_before"])
+        data = self.get("/api/month?month=2027-01")
+        self.assertFalse(data["more_after"])
+        for bad in ("", "2027-13", "2027-1", "x"):
+            self.assertEqual(self.client.get(f"/api/month?month={bad}").status_code, 400)
+
+    def test_open_todos_this_year_and_last(self):
+        self.post({"id": "t1", "date": "2027-01-12", "text": "*** TODO New todo :tag:\nbody"})
+        todos = self.get("/api/todos?today=2027-01-20")["todos"]
+        self.assertEqual([(t["key"], t["text"], t["occurrence"]) for t in todos], [
+            ("2026-11-30", "*** TODO Old open todo\n", 0),
+            ("2026-12-30", "*** TODO Year-end todo\n", 0),
+            ("2027-01-12", "*** TODO New todo :tag:\nbody\n", 0),
+        ])
+        # Two years on, last year's file is out of range.
+        self.assertEqual(self.get("/api/todos?today=2028-06-01")["todos"][0]["key"], "2027-01-12")
+        self.assertEqual(len(self.get("/api/todos?today=2028-06-01")["todos"]), 1)
 
 
 if __name__ == "__main__":

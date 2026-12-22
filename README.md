@@ -94,6 +94,54 @@ STENO_DIR=~/path/to/journal uv run steno
 Writes are accepted only from the app's own origin. Journal text is always
 rendered as text, never as HTML.
 
+## Setting up Emacs
+
+[`emacs/steno.el`](emacs/steno.el) adds entries in the same format and place as
+the app, and makes journal buffers safe to share with it. It needs Emacs 28.1
+or later and no other packages.
+
+```elisp
+(add-to-list 'load-path "~/path/to/steno/emacs")
+(require 'steno)
+(setq steno-directory "~/org")                       ; as STENO_DIR
+(setq steno-file-pattern "personal-{year}.org")      ; as STENO_PATTERN
+(add-hook 'org-mode-hook #'steno-setup-buffer)
+
+(global-set-key (kbd "C-c j") #'steno-new-entry)
+(global-set-key (kbd "C-c t") #'steno-new-todo)
+(global-set-key (kbd "C-c J") #'steno-open)
+```
+
+`steno-new-entry` and `steno-new-todo` work from any buffer. They open this
+year's file, add today's month and day headings if they are missing, and leave
+the cursor on the new heading. Save as usual with `C-x C-s`.
+
+`steno-setup-buffer` changes three settings, in journal buffers only:
+
+- `auto-revert-mode` shows entries added from the phone.
+- `file-precious-flag` makes Emacs save by replacing the file in one step, so
+  the app and Syncthing never read a half-written journal.
+- `org-log-done` adds a `CLOSED: [...]` line when a TODO is done, as the app
+  does.
+
+Some things to know:
+
+- **Save often.** Emacs does not refresh a buffer that has unsaved edits. If it
+  says the file *has changed since visited or saved*, answer no: saving anyway
+  overwrites what the phone added. `M-x ediff-current-file` shows both versions.
+- **TODO keywords:** the app knows only `TODO` and `DONE`. Others, such as
+  `WAITING`, are shown as part of the heading.
+- **Capture:** org's `file+datetree` target nests days one level deeper, under
+  a year heading, so the app does not see those entries. Use the commands above.
+
+These are optional, but suit a journal of prose:
+
+```elisp
+(add-hook 'org-mode-hook #'visual-line-mode)         ; wrap long lines
+(setq org-startup-indented t)                        ; indent by level, on screen only
+(setq org-hide-emphasis-markers t)                   ; hide the marks in *bold* and /italic/
+```
+
 ## Deploying with Docker and Tailscale
 
 `compose.yaml` runs the app beside a Tailscale sidecar, which joins the tailnet
@@ -142,7 +190,8 @@ STENO_SAMPLE=~/path/to/a-journal.org uv run python -m unittest discover -s tests
 
 The second form also checks that a real journal (copied to a temp
 directory, never modified) round-trips byte for byte and that editing an
-entry changes no other bytes.
+entry changes no other bytes. The tests of `steno.el` are skipped if Emacs is not
+installed.
 
 ## Status
 

@@ -107,8 +107,8 @@ This is the part that must be right. A bug here loses journal entries.
 - Include a web manifest so it can be added to the phone's home screen.
 - Journal directory, filename pattern and state directory are configuration.
 
-Recommend `(global-auto-revert-mode 1)` in Emacs, so that open buffers pick up
-the app's changes.
+`emacs/steno.el` sets up Emacs: open buffers pick up the app's changes, saves are
+atomic, and new entries are written exactly as the app writes them.
 
 ## Tests
 

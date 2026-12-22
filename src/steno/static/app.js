@@ -664,6 +664,43 @@ function applyEdit(textarea, { start, end, insert }) {
   if (!done) textarea.setRangeText(insert, start, end, "end");
 }
 
+// Lines that stay directly under a heading: its timestamp, or CLOSED: and the like.
+const UNDER_HEADING = /^\s*(\[\d{4}-\d{2}-\d{2} [^\]]*\]\s*$|(CLOSED|SCHEDULED|DEADLINE):)/;
+
+/**
+ * Make the line at `caret` a checkbox item. From a heading or the timestamp
+ * under it, start a new item below them instead. Returns {start, end, insert,
+ * caret}, or null if the line already has a checkbox.
+ */
+function addCheckbox(value, caret) {
+  const lines = value.split("\n");
+  let n = value.slice(0, caret).split("\n").length - 1;
+  const startOf = (i) => lines.slice(0, i).reduce((sum, l) => sum + l.length + 1, 0);
+  const isHeading = (i) => /^\*+ /.test(lines[i]);
+  let top = n;
+  while (top > 0 && UNDER_HEADING.test(lines[top])) top--;
+  if (isHeading(top)) {
+    n = top + 1;
+    while (n < lines.length && UNDER_HEADING.test(lines[n])) n++;
+    if (n === lines.length) return { start: value.length, end: value.length, insert: "\n- [ ] ", caret: value.length + 7 };
+    const at = startOf(n);
+    // Above existing text, the new item needs a line of its own.
+    return { start: at, end: at, insert: lines[n].trim() ? "- [ ] \n" : "- [ ] ", caret: at + 6 };
+  }
+  const m = lines[n].match(LIST_ITEM);
+  if (m?.[6]) return null;
+  const at = startOf(n) + (m ? m[0].length : lines[n].match(/^[ \t]*/)[0].length);
+  const insert = m ? "[ ] " : "- [ ] ";
+  return { start: at, end: at, insert, caret: Math.max(caret, at) + insert.length };
+}
+
+/** The current time as an org timestamp, in place of the selection. */
+function addTimestamp(value, start, end) {
+  const space = start > 0 && !/\s/.test(value[start - 1]) ? " " : "";
+  const insert = space + orgTimestamp(new Date());
+  return { start, end, insert, caret: start + insert.length };
+}
+
 /** If the change from `before` to the textarea's value was one typed newline, continue the list. */
 function handleNewline(textarea, before) {
   const value = textarea.value;
@@ -734,7 +771,23 @@ function renderEditor() {
     row.append(button("secondary", "Discard mine", () => closeEditor()));
     actions.append(row);
   } else {
-    actions.append(button("secondary", "Cancel", cancelEditor));
+    const tool = (text, name, change) => {
+      const b = button("secondary tool", text, () => {
+        const edit = change(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+        textarea.focus({ preventScroll: true });
+        if (!edit) return;
+        applyEdit(textarea, edit);
+        textarea.setSelectionRange(edit.caret, edit.caret);
+        textarea.dispatchEvent(new Event("input")); // in case applyEdit fired none
+      });
+      b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the keyboard open
+      b.setAttribute("aria-label", name);
+      b.title = name;
+      return b;
+    };
+    const tools = el("div", "editor-tools");
+    tools.append(tool("☑", "Add a checkbox", addCheckbox), tool("[🕒]", "Add the date and time", addTimestamp));
+    actions.append(tools, button("secondary", "Cancel", cancelEditor));
     const saveButton = el("button", "primary", "Save");
     saveButton.type = "submit";
     actions.append(saveButton);

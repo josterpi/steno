@@ -17,6 +17,8 @@ to named Tailscale users.
 - **+ Entry / + Todo:** a plain `<textarea>` (so swipe typing, dictation and
   autocorrect work), with the heading and timestamp already started. Lists
   continue on Enter, like Google Keep; Enter on an empty item ends the list.
+- **Editor buttons:** ☑ makes the current line a `- [ ]` item (or starts a list
+  below the heading); [🕒] inserts the date and time as an org timestamp.
 - **TODO / DONE:** tap the keyword to toggle it. Marking done adds a
   `CLOSED: [...]` line, as Emacs does.
 - **Checkboxes:** `- [ ]` items show as checkboxes. Tap one to save it as

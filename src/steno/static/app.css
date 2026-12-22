@@ -237,7 +237,11 @@ button {
   gap: 0.5rem;
   margin-top: 0.5rem;
 }
-.editor-actions .status { margin-right: auto; }
+/* A line of its own when there is something to say; no space otherwise. */
+.editor-actions .status { flex-basis: 100%; }
+.editor-actions .status:empty { flex-basis: 0; margin-right: -0.5rem; }
+.editor-tools { display: flex; gap: 0.5rem; margin-right: auto; }
+.tool { min-width: 2.9rem; padding: 0 0.5rem; white-space: nowrap; }
 .conflict-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
 
 .conflict {

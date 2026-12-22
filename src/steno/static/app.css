@@ -128,9 +128,12 @@ button {
 }
 .day-header::before {
   content: "▸";
-  color: var(--muted);
-  font-size: 0.8em;
+  align-self: center;
+  color: var(--accent);
+  font-size: 1.6em;
+  line-height: 1rem; /* keep the bigger arrow from making the header taller */
   width: 0.8em;
+  text-align: center;
   transition: transform 0.15s;
 }
 .day.open .day-header::before { transform: rotate(90deg); }

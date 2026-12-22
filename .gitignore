@@ -1,0 +1,5 @@
+# Symlink to the real org directory: private, never commit.
+/org
+.venv/
+__pycache__/
+*.pyc

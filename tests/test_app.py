@@ -22,7 +22,7 @@ TEXT = "\n".join([
 ]) + "\n"
 
 
-class AppTests(unittest.TestCase):
+class AppBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
@@ -39,6 +39,9 @@ class AppTests(unittest.TestCase):
         headers = {"Origin": origin} if origin else {}
         return self.client.post("/api/entries", json=body, headers=headers, **kw)
 
+
+
+class AppTests(AppBase):
     def test_recent_days_plus_today(self):
         data = self.client.get("/api/journal?today=2027-01-20").get_json()
         keys = [d["key"] for d in data["days"]]
@@ -105,6 +108,75 @@ class AppTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn(b"+ Entry", r.data)
         self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
+        r.close()
+
+
+class EditAndToggleTests(AppBase):
+    def put(self, body, origin=ORIGIN):
+        return self.client.put("/api/entries", json=body, headers={"Origin": origin})
+
+    def toggle(self, body, origin=ORIGIN):
+        return self.client.post("/api/entries/toggle", json=body, headers={"Origin": origin})
+
+    def test_edit(self):
+        r = self.put({"date": "2027-01-12", "original": "*** Same\n", "occurrence": 1,
+                      "text": "*** Second Same\nwith a body"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([e["text"] for e in r.get_json()["day"]["entries"]],
+                         ["*** Same\n", "*** Second Same\nwith a body\n", "*** <b>not html</b>\n"])
+        self.assertEqual(self.read(), TEXT.replace("*** Same\n*** Same\n",
+                                                   "*** Same\n*** Second Same\nwith a body\n"))
+
+    def test_stale_edit_is_409_with_current_day(self):
+        r = self.put({"date": "2027-01-12", "original": "*** Gone\n", "occurrence": 0, "text": "*** New"})
+        self.assertEqual(r.status_code, 409)
+        data = r.get_json()
+        self.assertIn("changed", data["error"])
+        self.assertEqual(len(data["day"]["entries"]), 3)
+        self.assertEqual(self.read(), TEXT)
+
+    def test_bad_edits_are_400(self):
+        bodies = [
+            {"date": "2027-01-12", "original": "*** Same\n", "occurrence": 0, "text": "** day"},
+            {"date": "2027-01-12", "original": "*** Same\n", "occurrence": True, "text": "*** x"},
+            {"date": "2027-01-12", "original": None, "occurrence": 0, "text": "*** x"},
+            {"date": "2027-01-12", "original": "*** Same\n", "occurrence": "0", "text": "*** x"},
+        ]
+        for body in bodies:
+            with self.subTest(body=body):
+                self.assertEqual(self.put(body).status_code, 400)
+        self.assertEqual(self.read(), TEXT)
+
+    def test_edits_need_own_origin(self):
+        body = {"date": "2027-01-12", "original": "*** Same\n", "occurrence": 0, "text": "*** x"}
+        self.assertEqual(self.put(body, origin="https://evil.example").status_code, 403)
+        self.assertEqual(self.toggle(dict(body, now="2027-01-12T10:00"), origin="https://evil.example").status_code, 403)
+        self.assertEqual(self.read(), TEXT)
+
+    def test_toggle_round_trip(self):
+        self.post({"id": "t1", "date": "2027-01-12", "text": "*** TODO Buy milk\n"})
+        r = self.toggle({"date": "2027-01-12", "original": "*** TODO Buy milk\n", "occurrence": 0,
+                         "now": "2027-01-12T18:05"})
+        self.assertEqual(r.status_code, 200)
+        done = "*** DONE Buy milk\nCLOSED: [2027-01-12 Tue 18:05]\n"
+        self.assertEqual(r.get_json()["day"]["entries"][-1]["text"], done)
+        self.assertTrue(self.read().endswith(done))
+        r = self.toggle({"date": "2027-01-12", "original": done, "occurrence": 0, "now": "2027-01-12T18:06"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.read(), TEXT + "*** TODO Buy milk\n")
+
+    def test_toggle_errors(self):
+        base = {"date": "2027-01-12", "original": "*** Same\n", "occurrence": 0, "now": "2027-01-12T10:00"}
+        self.assertEqual(self.toggle(base).status_code, 400)  # not a TODO
+        self.assertEqual(self.toggle(dict(base, now=None)).status_code, 400)
+        r = self.toggle(dict(base, original="*** TODO gone\n"))
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("day", r.get_json())
+        self.assertEqual(self.read(), TEXT)
+
+    def test_page_has_todo_button(self):
+        r = self.client.get("/")
+        self.assertIn(b"+ Todo", r.data)
         r.close()
 
 

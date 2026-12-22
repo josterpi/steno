@@ -481,6 +481,8 @@ class Journal:
 
     @contextlib.contextmanager
     def _locked(self):
+        # Created here too, not only at startup, in case it was removed while running.
+        os.makedirs(self.state_dir, exist_ok=True)
         with open(os.path.join(self.state_dir, "write.lock"), "a") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
             try:

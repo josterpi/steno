@@ -14,21 +14,12 @@
   <main>
     <p id="loading" class="notice">Loading…</p>
     <div id="days"></div>
-
-    <form id="composer" class="composer" hidden>
-      <label for="composer-text" class="composer-label">New entry</label>
-      <textarea id="composer-text" rows="8"
-                autocapitalize="sentences" autocomplete="off" autocorrect="on" spellcheck="true"></textarea>
-      <div class="composer-actions">
-        <span id="composer-status" class="status" role="status" aria-live="polite"></span>
-        <button type="button" id="composer-cancel" class="secondary">Cancel</button>
-        <button type="submit" id="composer-save" class="primary">Save</button>
-      </div>
-    </form>
+    <div id="new-slot"></div>
   </main>
 
   <nav id="bar" class="bar">
     <span id="bar-status" class="status" role="status" aria-live="polite"></span>
+    <button type="button" id="add-todo" class="secondary">+ Todo</button>
     <button type="button" id="add-entry" class="primary">+ Entry</button>
   </nav>
 </body>

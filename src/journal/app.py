@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 from flask import Flask, abort, jsonify, request, send_from_directory
 
-from .org import Busy, Document, EntryError, Journal
+from .org import Busy, Conflict, Document, EntryError, Journal
 
 RECENT_DAYS = 7
 
@@ -124,10 +124,56 @@ def create_app(journal: Journal | None = None, origins: list[str] | None = None)
             return jsonify(error=str(e)), 400
         except Busy as e:
             return jsonify(error=str(e)), 503
-        day = day_payloads(journal.read(date.year)).get(date.isoformat(), empty_day(date.isoformat()))
-        return jsonify(status=status, day=day), 201 if status == "created" else 200
+        return jsonify(status=status, day=current_day(date)), 201 if status == "created" else 200
+
+    @app.put("/api/entries")
+    def edit():
+        """Replace an entry, found by its day, original text and occurrence."""
+        body = request.get_json(silent=True) or {}
+        date = parse_date(body.get("date"))
+        original, occurrence = entry_ref(body)
+        return write(date, lambda: journal.edit_entry(date, original, occurrence, body.get("text")))
+
+    @app.post("/api/entries/toggle")
+    def toggle():
+        """TODO -> DONE (adding a CLOSED line) or back. "now" is the client's local time."""
+        body = request.get_json(silent=True) or {}
+        date = parse_date(body.get("date"))
+        original, occurrence = entry_ref(body)
+        try:
+            now = dt.datetime.fromisoformat(body.get("now"))
+        except (TypeError, ValueError):
+            abort(400, description="The local time is missing.")
+        return write(date, lambda: journal.toggle_todo(date, original, occurrence, now))
+
+    def current_day(date: dt.date) -> dict:
+        key = date.isoformat()
+        return day_payloads(journal.read(date.year)).get(key, empty_day(key))
+
+    def write(date: dt.date, change):
+        """Run an edit. On a conflict, send the day as it is now, so the client
+        can show it beside the unsaved text."""
+        try:
+            change()
+        except EntryError as e:
+            return jsonify(error=str(e)), 400
+        except Conflict:
+            return jsonify(
+                error="This entry changed since it was loaded. Nothing was saved.",
+                day=current_day(date),
+            ), 409
+        except Busy as e:
+            return jsonify(error=str(e)), 503
+        return jsonify(day=current_day(date))
 
     return app
+
+
+def entry_ref(body: dict) -> tuple[str, int]:
+    original, occurrence = body.get("original"), body.get("occurrence")
+    if not isinstance(original, str) or type(occurrence) is not int:
+        abort(400, description="Which entry to change is missing.")
+    return original, occurrence
 
 
 def main() -> None:

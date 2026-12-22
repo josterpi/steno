@@ -458,6 +458,13 @@ class RetryTests(TempJournal):
         self.assertIn("** 2027-01-04 Monday\n", self.read(2027))
         self.assertLess(self.read(2027).index("*** Late night"), self.read(2027).index("** 2027-01-06"))
 
+    def test_state_dir_removed_while_running(self):
+        self.write(2027, sample())
+        shutil.rmtree(os.path.join(self.tmp, "state"))
+        self.assertEqual(self.journal.create_entry("s1", dt.date(2027, 3, 1), "*** Still saves\n"), "created")
+        self.assertEqual(self.journal.create_entry("s1", dt.date(2027, 3, 1), "*** Still saves\n"), "duplicate")
+        self.assertEqual(self.read(2027), sample() + "*** Still saves\n")
+
     def test_bad_ids_rejected(self):
         for bad in ("", "has space", "x" * 101, None, "../etc"):
             with self.subTest(bad=bad), self.assertRaises(EntryError):

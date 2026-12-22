@@ -1,4 +1,6 @@
+import json
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -39,6 +41,26 @@ class AppBase(unittest.TestCase):
     def post(self, body, origin=ORIGIN, **kw):
         headers = {"Origin": origin} if origin else {}
         return self.client.post("/api/entries", json=body, headers=headers, **kw)
+
+
+class InstallTests(AppBase):
+    def test_manifest_names_the_instance_and_its_icons_exist(self):
+        with mock.patch.dict(os.environ, {"STENO_NAME": "Scratch"}):
+            response = self.client.get("/manifest.webmanifest")
+        self.assertEqual(response.mimetype, "application/manifest+json")
+        data = response.get_json()
+        self.assertEqual((data["name"], data["display"]), ("Scratch", "standalone"))
+        for icon in data["icons"]:
+            with self.client.get(icon["src"]) as r:
+                self.assertEqual((r.status_code, r.mimetype), (200, "image/png"))
+
+    def test_service_worker_is_at_the_root_and_its_files_exist(self):
+        with self.client.get("/sw.js") as r:
+            self.assertEqual((r.status_code, r.mimetype), (200, "text/javascript"))
+            shell = re.search(r"SHELL = (\[.*?\])", r.get_data(as_text=True)).group(1)
+        for path in json.loads(shell):
+            with self.client.get(path) as r:
+                self.assertEqual(r.status_code, 200, path)
 
 
 class LoginTests(AppBase):

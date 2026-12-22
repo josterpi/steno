@@ -15,6 +15,7 @@ Configuration comes from environment variables:
                      the app must be reachable only through tailscale serve,
                      which sets that header and drops any the client sent.
                      Unset means no check.
+  STENO_NAME         name of the installed app, default Steno
   STENO_HOST         default 127.0.0.1
   STENO_PORT         default 8765
 """
@@ -128,6 +129,26 @@ def create_app(
     @app.get("/")
     def index():
         return send_from_directory(app.static_folder, "index.html")
+
+    @app.get("/manifest.webmanifest")
+    def manifest():
+        name = os.environ.get("STENO_NAME") or "Steno"
+        icons = [("icon-192.png", "192x192", "any"), ("icon-512.png", "512x512", "any"),
+                 ("icon-maskable-512.png", "512x512", "maskable")]
+        response = jsonify(
+            id="/", start_url="/", scope="/", display="standalone",
+            name=name, short_name=name,
+            background_color="#f7f5f0", theme_color="#f7f5f0",
+            icons=[{"src": f"/static/{file}", "sizes": sizes, "type": "image/png", "purpose": purpose}
+                   for file, sizes, purpose in icons],
+        )
+        response.mimetype = "application/manifest+json"
+        return response
+
+    @app.get("/sw.js")
+    def service_worker():
+        # At the root, so that it covers the whole app.
+        return send_from_directory(app.static_folder, "sw.js")
 
     # -- reading --
     #

@@ -28,6 +28,7 @@ services:
     environment:
       STENO_ALLOWED_LOGINS: ${STENO_ALLOWED_LOGINS:?use --env-file instances/NAME.env}
       STENO_PATTERN: ${STENO_PATTERN:-personal-{year}.org}
+      STENO_NAME: ${STENO_NAME:-${COMPOSE_PROJECT_NAME}}
       TZ: ${TZ:-UTC}
     volumes:
       - type: bind

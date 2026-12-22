@@ -86,7 +86,8 @@ This is the part that must be right. A bug here loses journal entries.
   IDs across restarts, so that a retry never creates a duplicate. Do not write
   the IDs into the org file.
 - A retried entry keeps the time it was written, not the time it was sent.
-- Opening the app with no connection at all is out of scope for v1.
+- The installed app opens with no connection, so that new entries can be written.
+  The journal itself is not stored on the phone.
 
 ## Deployment
 

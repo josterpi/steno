@@ -83,6 +83,7 @@ STENO_DIR=~/path/to/journal uv run steno
 | `STENO_STATE_DIR` | `~/.local/state/steno` | write lock and recent entry IDs; keep it outside any synced folder |
 | `STENO_ORIGINS` | | extra origins allowed to write, comma separated, e.g. `https://host.example.ts.net` behind a proxy |
 | `STENO_ALLOWED_LOGINS` | | Tailscale logins allowed in, comma separated; everyone else gets 403. Only meaningful behind `tailscale serve` |
+| `STENO_NAME` | `Steno` | name of the installed app |
 | `STENO_HOST` | `127.0.0.1` | address to listen on |
 | `STENO_PORT` | `8765` | |
 
@@ -106,6 +107,12 @@ docker compose --env-file instances/scratch.env logs -f tailscale   # first run:
 
 If the login URL times out, the sidecar restarts; use the newest URL in the log.
 The page is then at `https://scratch.<tailnet>.ts.net`.
+
+To install it on a phone, open that address in Chrome and choose *Add to Home
+screen*, then *Install*. The installed app also opens without a connection:
+the journal is not shown, but new entries can be written, and are sent once it
+is back. Only the page is stored for this, never journal text (apart from
+unsaved text).
 
 For another journal, add another file in `instances/` with a different
 `COMPOSE_PROJECT_NAME` and its own `STENO_DIR` and `STENO_PATTERN`, and run the

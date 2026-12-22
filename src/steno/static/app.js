@@ -13,6 +13,7 @@ const pad = (n) => String(n).padStart(2, "0");
 const state = {
   view: "journal",   // or "todos"
   today: null,
+  loaded: false,     // the journal has been fetched at least once
   // The journal shows a window of consecutive days, oldest first.
   days: [],          // [{key, pre_text, entries: [{text, occurrence}]}]
   moreBefore: false, // earlier days exist beyond the window
@@ -263,7 +264,7 @@ function renderSentinels() {
   const bottom = $("bottom-sentinel");
   top.replaceChildren();
   bottom.replaceChildren();
-  if (!state.days.length) return;
+  if (!state.loaded || !state.days.length) return;
 
   if (state.loadingBefore) top.append(el("p", "notice", "Loading earlier days…"));
   else if (state.loadFailed === "before") {
@@ -371,27 +372,55 @@ function scrollToDay(key) {
 
 // --- Loading ---------------------------------------------------------------
 
-/** The most recent days plus today, scrolled to the bottom. */
-async function showRecent() {
+let resumeTimer = null;
+
+/**
+ * Coming back to the app: an installed app can stay open for days. Load the
+ * journal if that has not worked yet, or if the date has changed.
+ */
+async function resume() {
+  clearTimeout(resumeTimer);
+  if (state.loaded && state.today === localDate(new Date())) return;
+  if (document.visibilityState === "visible" && state.view === "journal" && !state.editor) await showRecent(true);
+  if (!state.loaded) scheduleResume();
+}
+
+function scheduleResume() {
+  clearTimeout(resumeTimer);
+  resumeTimer = setTimeout(resume, 10000);
+}
+
+/**
+ * The most recent days plus today, scrolled to the bottom. In the background,
+ * give way to an editor opened or a view changed in the meantime.
+ */
+async function showRecent(background = false) {
   const generation = ++state.generation;
   const today = localDate(new Date());
   const data = await getJSON(`/api/journal?today=${today}`);
   if (generation !== state.generation) return;
+  if (background && (state.editor || state.view !== "journal")) return;
   if (!data) {
-    if (!state.days.length) {
+    if (!state.loaded) {
+      // New entries can still be written: they wait in the outbox.
+      state.today = today;
+      state.open.add(today);
       $("loading").hidden = false;
-      $("loading").textContent = "Could not load the journal. Pull down to try again.";
+      $("loading").textContent = "Could not load the journal. Trying again… You can still add entries.";
       $("loading").classList.add("error");
+      scheduleResume();
     } else setBarStatus("Could not load the journal.", true);
     return;
   }
   $("loading").hidden = true;
+  setBarStatus("");
   state.conflicts = data.conflicts || [];
   Object.assign(state, {
-    view: "journal", today: data.today, days: data.days, moreBefore: data.more_before,
+    view: "journal", loaded: true, today: data.today, days: data.days, moreBefore: data.more_before,
     moreAfter: false, loadingBefore: false, loadingAfter: false, loadFailed: null,
     open: new Set([data.today]),
   });
+  for (const item of state.outbox) ensureDay(item.date);
   render();
   scrollToBottom();
   checkSentinels();
@@ -408,8 +437,9 @@ async function jumpToMonth(month, focusKey) {
     return;
   }
   setBarStatus("");
+  $("loading").hidden = true;
   Object.assign(state, {
-    view: "journal", days: data.days, moreBefore: data.more_before, moreAfter: data.more_after,
+    view: "journal", loaded: true, days: data.days, moreBefore: data.more_before, moreAfter: data.more_after,
     loadingBefore: false, loadingAfter: false, loadFailed: null,
     open: new Set(focusKey ? [focusKey] : []),
   });
@@ -1119,11 +1149,15 @@ $("month-picker").addEventListener("change", (e) => {
   e.target.blur();
   if (month) jumpToMonth(month);
 });
-window.addEventListener("online", () => flushOutbox(true));
+window.addEventListener("online", () => {
+  flushOutbox(true);
+  resume();
+});
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   flushOutbox(true);
   refreshConflicts();
+  resume();
 });
 setInterval(renderSyncStatus, 2000); // lets "✓ Saved" settle to "✓ All saved"
 new ResizeObserver(([item]) => {
@@ -1134,3 +1168,4 @@ new ResizeObserver(([item]) => {
 observer.observe($("top-sentinel"));
 observer.observe($("bottom-sentinel"));
 start();
+navigator.serviceWorker?.register("/sw.js").catch(() => {}); // only exists over HTTPS or on localhost

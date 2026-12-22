@@ -162,7 +162,7 @@ function button(className, text, onClick) {
 const TIMESTAMP_LINE = /^\[\d{4}-\d{2}-\d{2} \w{3} (\d{1,2}:\d{2})\]$/;
 const TAGS = /\s+(:[\w@#%:]+:)\s*$/;
 
-/** An entry card. onOpen runs when the card is tapped. */
+/** An entry. onOpen runs when it is tapped. */
 function renderEntry(key, entry, onOpen) {
   const lines = entry.text.replace(/\n$/, "").split("\n");
   let title = lines[0].replace(/^\*\*\* /, "");

@@ -124,7 +124,6 @@ button {
   width: 100%;
   padding: 0.7rem 0.25rem;
   text-align: left;
-  border-bottom: 1px solid var(--line);
 }
 .day-header::before {
   content: "▸";
@@ -136,8 +135,9 @@ button {
   text-align: center;
   transition: transform 0.15s;
 }
+.day.open .day-header { padding-bottom: 0.25rem; } /* keep the title close to its text */
 .day.open .day-header::before { transform: rotate(90deg); }
-.day-title { font-weight: 650; }
+.day-title { font-size: 1.2rem; font-weight: 700; }
 .day-count { margin-left: auto; color: var(--muted); font-size: 0.85rem; }
 .day.today .day-title::after {
   content: "Today";
@@ -151,7 +151,7 @@ button {
   vertical-align: 0.15em;
 }
 
-.day-body { display: none; padding: 0.25rem 0 0.5rem; }
+.day-body { display: none; padding: 0 0 1rem; }
 .day.open .day-body { display: block; }
 
 .pre-text, .entry-body {
@@ -165,11 +165,9 @@ button {
 .empty { color: var(--muted); padding: 0.6rem 0.25rem; margin: 0; }
 
 .entry {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.6rem;
-  padding: 0.6rem 0.75rem;
-  margin: 0.45rem 0;
+  border-radius: 0.6rem; /* shape of the focus outline */
+  padding: 0.45rem 0.25rem;
+  margin: 0.2rem 0;
 }
 .entry-heading {
   display: flex;
@@ -337,8 +335,8 @@ body.composing .bar { display: none; }
 .banner code { overflow-wrap: anywhere; font-size: 0.85rem; }
 
 .entry.pending {
-  border-style: dashed;
-  border-color: var(--danger);
+  padding: 0.6rem 0.75rem;
+  border: 1px dashed var(--danger);
   opacity: 0.85;
 }
 .pending-note { margin: 0.4rem 0 0; color: var(--danger); font-size: 0.85rem; font-weight: 600; }

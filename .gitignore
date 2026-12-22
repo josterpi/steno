@@ -6,3 +6,6 @@ __pycache__/
 
 # Development copies of journal files
 /dev-data/
+
+# Deployment settings
+/.env

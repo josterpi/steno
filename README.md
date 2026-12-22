@@ -7,7 +7,8 @@ tool such as Syncthing can carry it between devices; the app reads and parses
 the file on every request and changes only the bytes it means to change.
 
 It is built for one person, reached over a private network (for example
-Tailscale). There is no login.
+Tailscale). There is no login page; behind `tailscale serve` it can be limited
+to named Tailscale users.
 
 ## What it does
 
@@ -81,11 +82,38 @@ JOURNAL_DIR=~/path/to/journal uv run journal
 | `JOURNAL_PATTERN` | `personal-{year}.org` | file name pattern |
 | `JOURNAL_STATE_DIR` | `~/.local/state/journal` | write lock and recent entry IDs; keep it outside any synced folder |
 | `JOURNAL_ORIGINS` | | extra origins allowed to write, comma separated, e.g. `https://host.example.ts.net` behind a proxy |
+| `JOURNAL_ALLOWED_LOGINS` | | Tailscale logins allowed in, comma separated; everyone else gets 403. Only meaningful behind `tailscale serve` |
 | `JOURNAL_HOST` | `127.0.0.1` | address to listen on |
 | `JOURNAL_PORT` | `8765` | |
 
 Writes are accepted only from the app's own origin. Journal text is always
 rendered as text, never as HTML.
+
+## Deploying with Docker and Tailscale
+
+`compose.yaml` runs the app beside a Tailscale sidecar, which joins the tailnet
+as its own machine and serves the app over HTTPS. No ports are published on
+the host. HTTPS certificates must be enabled for the tailnet.
+
+```sh
+cp .env.example .env      # then fill it in
+docker compose up -d --build
+docker compose logs -f tailscale   # first run: open the login URL it prints
+```
+
+If the login URL times out, the sidecar restarts; use the newest URL in the log.
+The page is then at `https://journal.<tailnet>.ts.net`.
+
+- **Who gets in:** only the logins in `JOURNAL_ALLOWED_LOGINS`. `tailscale
+  serve` identifies the user and passes the login to the app; it drops any
+  such header sent by the client. Never publish the app's port or put other
+  containers on its network, since they could then supply the header
+  themselves. Processes on the Docker host can already reach it.
+- **Key expiry:** the sidecar's node key expires like any other device's
+  unless you disable expiry for it in the Tailscale admin console.
+- **Data:** the journal folder is bind-mounted and written as
+  `JOURNAL_UID:JOURNAL_GID`. The Tailscale identity and the recent entry IDs
+  are in named volumes; `docker compose down -v` deletes them.
 
 ## Tests
 
@@ -100,9 +128,7 @@ entry changes no other bytes.
 
 ## Status
 
-Work in progress. Still to come: drafts kept in the browser and automatic
-retries, a banner for Syncthing conflict files, and a deployment story
-(systemd behind `tailscale serve`). See [SPEC.md](SPEC.md).
+Work in progress. See [SPEC.md](SPEC.md).
 
 ## License
 

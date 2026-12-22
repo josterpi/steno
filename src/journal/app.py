@@ -9,6 +9,12 @@ Configuration comes from environment variables:
   JOURNAL_ORIGINS    extra allowed origins for writes, comma separated, e.g.
                      https://host.tailnet.ts.net (needed behind a proxy that
                      rewrites the Host header)
+  JOURNAL_ALLOWED_LOGINS
+                     Tailscale logins allowed in, comma separated. Everyone
+                     else gets 403. Reads the Tailscale-User-Login header, so
+                     the app must be reachable only through tailscale serve,
+                     which sets that header and drops any the client sent.
+                     Unset means no check.
   JOURNAL_HOST       default 127.0.0.1
   JOURNAL_PORT       default 8765
 """
@@ -62,7 +68,11 @@ def parse_date(value) -> dt.date:
         abort(400, description="A date like 2027-01-04 is required.")
 
 
-def create_app(journal: Journal | None = None, origins: list[str] | None = None) -> Flask:
+def create_app(
+    journal: Journal | None = None,
+    origins: list[str] | None = None,
+    allowed_logins: list[str] | None = None,
+) -> Flask:
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     if journal is None:
         directory = os.environ.get("JOURNAL_DIR")
@@ -75,6 +85,19 @@ def create_app(journal: Journal | None = None, origins: list[str] | None = None)
         )
     if origins is None:
         origins = [o.strip().rstrip("/") for o in os.environ.get("JOURNAL_ORIGINS", "").split(",") if o.strip()]
+
+    if allowed_logins is None and "JOURNAL_ALLOWED_LOGINS" in os.environ:
+        allowed_logins = os.environ["JOURNAL_ALLOWED_LOGINS"].split(",")
+        if not any(login.strip() for login in allowed_logins):
+            raise SystemExit("JOURNAL_ALLOWED_LOGINS is set but names nobody.")
+    allowed = None if allowed_logins is None else {s.strip().lower() for s in allowed_logins if s.strip()}
+
+    @app.before_request
+    def check_login():
+        # Covers every route, static files included. Tagged devices have no
+        # login, so they are refused too.
+        if allowed is not None and request.headers.get("Tailscale-User-Login", "").lower() not in allowed:
+            abort(403, description="This journal is private.")
 
     @app.before_request
     def check_writes():

@@ -1,0 +1,44 @@
+# The journal app and a Tailscale sidecar. See "Deploying" in README.md.
+name: journal
+
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    environment:
+      TS_HOSTNAME: ${TS_HOSTNAME:-journal}
+      TS_AUTHKEY: ${TS_AUTHKEY:-}   # empty: log in with the URL in the logs
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      # Userspace networking needs no extra privileges. It forwards tailnet
+      # connections to this container's own ports only, never to the app's.
+      TS_USERSPACE: "true"
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - ./deploy/tailscale:/config:ro
+    restart: unless-stopped
+
+  # Do not add "ports:" here. The app trusts the login header, so it must be
+  # reached only through the sidecar.
+  app:
+    build: .
+    user: "${JOURNAL_UID:-1000}:${JOURNAL_GID:-1000}"
+    environment:
+      JOURNAL_ALLOWED_LOGINS: ${JOURNAL_ALLOWED_LOGINS:?set it in .env}
+      JOURNAL_PATTERN: ${JOURNAL_PATTERN:-personal-{year}.org}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - type: bind
+        source: ${JOURNAL_DIR:?set it in .env}
+        target: /journal
+        bind:
+          create_host_path: false
+      - journal-state:/state
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  tailscale-state:
+  journal-state:

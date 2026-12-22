@@ -2,6 +2,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 from journal.app import create_app
 from journal.org import Journal
@@ -39,6 +40,33 @@ class AppBase(unittest.TestCase):
         headers = {"Origin": origin} if origin else {}
         return self.client.post("/api/entries", json=body, headers=headers, **kw)
 
+
+class LoginTests(AppBase):
+    def setUp(self):
+        super().setUp()
+        journal = Journal(self.tmp, os.path.join(self.tmp, ".state"))
+        self.client = create_app(journal, origins=[], allowed_logins=["Me@example.com"]).test_client()
+
+    def get(self, path, login=None):
+        headers = {"Tailscale-User-Login": login} if login is not None else {}
+        with self.client.get(path, headers=headers) as response:
+            return response.status_code
+
+    def test_only_the_allowed_login_gets_in(self):
+        for path in ("/", "/static/app.js", "/api/journal"):
+            self.assertEqual(self.get(path, "me@example.com"), 200)
+            for login in (None, "", "you@example.com", "me@example.com.evil.test"):
+                self.assertEqual(self.get(path, login), 403, (path, login))
+
+    def test_writes_by_others_change_nothing(self):
+        body = {"id": "abcdefgh-1234", "date": "2027-01-12", "text": "*** Hi"}
+        self.assertEqual(self.post(body).status_code, 403)
+        self.assertEqual(self.read(), TEXT)
+
+    def test_empty_setting_refuses_to_start(self):
+        with mock.patch.dict(os.environ, {"JOURNAL_ALLOWED_LOGINS": " , "}):
+            with self.assertRaises(SystemExit):
+                create_app(Journal(self.tmp, os.path.join(self.tmp, ".state")), origins=[])
 
 
 class AppTests(AppBase):

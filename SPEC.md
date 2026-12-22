@@ -90,9 +90,11 @@ This is the part that must be right. A bug here loses journal entries.
 
 ## Deployment
 
-- systemd service, listening on `127.0.0.1` only.
+- Docker Compose: the app, plus a Tailscale sidecar that is its own machine on
+  the tailnet. No published ports.
 - Exposed to the tailnet over HTTPS with `tailscale serve`. Never use Funnel.
-- No login; Tailscale is the access control. Reject writes whose `Origin` is not
+- No login page; Tailscale is the access control. Only the configured Tailscale
+  login is let in. Reject writes whose `Origin` is not
   the app's own address.
 - Render journal text as text, never as HTML.
 - Include a web manifest so it can be added to the phone's home screen.
@@ -119,7 +121,7 @@ the app's changes.
 3. + Todo, editing, TODO toggle.
 4. Scroll-back, month picker, open todos.
 5. Drafts and retry, conflict banner.
-6. systemd and `tailscale serve`. Switch to the real personal journal only now.
+6. Docker and `tailscale serve`. Switch to the real personal journal only now.
 
 ## Not in v1
 

@@ -2,7 +2,7 @@
 
 // Journal text is always put on the page with textContent, never as HTML.
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WEEKDAYS = ["Sun", "Mon", "Tues", "Wed", "Thurs", "Fri", "Sat"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July",
                 "August", "September", "October", "November", "December"];
 const PAGE = 7; // days fetched per scroll step
@@ -101,8 +101,8 @@ function orgTimestamp(d) {
 function dayTitle(key) {
   const [y, m, d] = key.split("-").map(Number);
   const date = new Date(y, m - 1, d);
-  const year = state.today && key.slice(0, 4) !== state.today.slice(0, 4) ? ` ${y}` : "";
-  return `${WEEKDAYS[date.getDay()]}, ${d} ${MONTHS[m - 1]}${year}`;
+  const year = state.today && key.slice(0, 4) !== state.today.slice(0, 4) ? `, ${y}` : "";
+  return `${MONTHS[m - 1]} ${d}${year} (${WEEKDAYS[date.getDay()]})`;
 }
 
 function newId() {

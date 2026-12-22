@@ -815,7 +815,35 @@ function focusEditor(cursor) {
   textarea.focus({ preventScroll: true });
   const at = cursor ?? textarea.value.length;
   textarea.setSelectionRange(at, at);
-  textarea.closest("form").scrollIntoView({ block: "nearest" });
+  revealEditor();
+}
+
+/** Scroll the editor into the visible part of the page. */
+function revealEditor() {
+  const textarea = $("editor-text");
+  if (!textarea) return;
+  const form = textarea.closest("form");
+  const room = (window.visualViewport?.height ?? window.innerHeight) - document.querySelector(".top").offsetHeight;
+  if (form.offsetHeight <= room) form.scrollIntoView({ block: "nearest" });
+  // Too tall to fit: show the end if typing there, else leave it to the browser.
+  else if (textarea.selectionStart === textarea.value.length) form.scrollIntoView({ block: "end" });
+}
+
+/** The keyboard opens some time after the focus, and covers what was in view. */
+function watchKeyboard() {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  let settled = viewport.height;
+  let timer;
+  viewport.addEventListener("resize", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const shrunk = settled - viewport.height;
+      settled = viewport.height;
+      // A small change is the browser's address bar, which moves while scrolling.
+      if (shrunk > 100 && document.activeElement === $("editor-text")) revealEditor();
+    }, 100);
+  });
 }
 
 function editorChanged() {
@@ -1307,6 +1335,7 @@ new ResizeObserver(([item]) => {
   // the conflict banner makes it.
   document.documentElement.style.setProperty("--top-h", `${item.target.offsetHeight}px`);
 }).observe(document.querySelector(".top"));
+watchKeyboard();
 observer.observe($("top-sentinel"));
 observer.observe($("bottom-sentinel"));
 start();

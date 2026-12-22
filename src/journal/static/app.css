@@ -10,6 +10,7 @@
   --done: #4f7a3a;
   --danger: #a12a2a;
   --bar-h: 4.25rem;
+  --top-h: 3.75rem; /* height of the sticky top bar, kept current by app.js */
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 17px;
   line-height: 1.45;
@@ -67,6 +68,7 @@ button {
   top: 0;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   max-width: 44rem;
   margin: 0 auto;
@@ -109,7 +111,7 @@ button {
 
 .day {
   margin-bottom: 0.5rem;
-  scroll-margin-top: calc(3.75rem + env(safe-area-inset-top)); /* clear the sticky top bar */
+  scroll-margin-top: calc(var(--top-h) + 0.25rem); /* clear the sticky top bar */
   border-radius: 0.6rem;
   transition: background-color 0.6s;
 }
@@ -197,7 +199,7 @@ button {
 
 .editor {
   margin: 0.45rem 0;
-  scroll-margin: calc(4rem + env(safe-area-inset-top)) 0 1rem;
+  scroll-margin: calc(var(--top-h) + 0.5rem) 0 1rem;
 }
 .editor-label { display: block; color: var(--muted); font-size: 0.85rem; margin: 0 0.25rem 0.3rem; }
 .editor-text {
@@ -279,3 +281,64 @@ button {
 .bar .primary, .bar .secondary { min-width: 6.5rem; min-height: 3.1rem; font-size: 1.05rem; }
 .bar .secondary { background: var(--surface); }
 body.composing .bar { display: none; }
+
+/* --- Save status, conflict banner, unsaved entries --- */
+
+.sync-status {
+  flex: none;
+  min-height: 2.6rem;
+  padding: 0 0.55rem;
+  border-radius: 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sync-status.ok { color: var(--done); }
+.sync-status.busy { color: var(--muted); }
+.sync-status.bad {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.banner {
+  flex-basis: 100%;
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--danger);
+  border-radius: 0.6rem;
+  color: var(--text);
+  background: color-mix(in srgb, var(--danger) 10%, var(--bg));
+  font-size: 0.92rem;
+}
+.banner[hidden] { display: none; }
+.banner strong { color: var(--danger); }
+.banner code { overflow-wrap: anywhere; font-size: 0.85rem; }
+
+.entry.pending {
+  border-style: dashed;
+  border-color: var(--danger);
+  opacity: 0.85;
+}
+.pending-note { margin: 0.4rem 0 0; color: var(--danger); font-size: 0.85rem; font-weight: 600; }
+.pending-note .link { min-height: 0; padding: 0; font-size: inherit; }
+
+.banner-close {
+  float: right;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: -0.45rem -0.6rem 0 0.25rem;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--danger);
+}
+.conflict-icon {
+  flex: none;
+  width: 2.6rem;
+  min-height: 2.6rem;
+  border-radius: 0.6rem;
+  font-size: 1.15rem;
+  color: var(--bg); /* reads on the danger colour in light and dark */
+  background: var(--danger);
+}
+.conflict-icon[hidden] { display: none; }

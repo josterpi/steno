@@ -15,7 +15,12 @@
     <select id="month-picker" aria-label="Jump to month">
       <option value="">Jump to month…</option>
     </select>
+    <button type="button" id="sync-status" class="sync-status" aria-live="polite"></button>
+    <button type="button" id="conflict-icon" class="conflict-icon" hidden
+            aria-label="Syncthing conflict: show details" title="Syncthing conflict: show details">⚠</button>
     <button type="button" id="view-toggle" class="secondary">Todos</button>
+    <!-- In the sticky bar, so it stays in view wherever the journal is scrolled. -->
+    <div id="conflict-banner" class="banner" role="alert" hidden></div>
   </header>
 
   <main>

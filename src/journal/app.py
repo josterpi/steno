@@ -150,7 +150,13 @@ def create_app(journal: Journal | None = None, origins: list[str] | None = None)
         key = today.isoformat()
         days, more_before = days_before(key, RECENT_DAYS)
         today_day = next((d for d in year_days(today.year) if d["key"] == key), empty_day(key))
-        return jsonify(today=key, days=days + [today_day], more_before=more_before, more_after=False)
+        return jsonify(today=key, days=days + [today_day], more_before=more_before, more_after=False,
+                       conflicts=journal.conflict_files())
+
+    @app.get("/api/conflicts")
+    def conflicts():
+        """Syncthing conflict files for the journal, for the banner."""
+        return jsonify(conflicts=journal.conflict_files())
 
     @app.get("/api/days")
     def more_days():

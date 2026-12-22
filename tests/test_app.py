@@ -185,6 +185,24 @@ class EditAndToggleTests(AppBase):
         r.close()
 
 
+class ConflictFileTests(AppBase):
+    def test_conflict_files_reported(self):
+        self.assertEqual(self.client.get("/api/conflicts").get_json(), {"conflicts": []})
+        names = [
+            "personal-2027.sync-conflict-20270104-101010-ABCDEFG.org",
+            "personal-2026.sync-conflict-20261201-090000-ZZZZZZZ.org",
+        ]
+        others = ["personal-2027.org~", "notes.sync-conflict-20270104-101010-ABCDEFG.org",
+                  "personal-2027.sync-conflict-x.org.tmp~"]
+        for name in names + others:
+            open(os.path.join(self.tmp, name), "w").close()
+        self.assertEqual(self.client.get("/api/conflicts").get_json()["conflicts"], sorted(names))
+        data = self.client.get("/api/journal?today=2027-01-20").get_json()
+        self.assertEqual(data["conflicts"], sorted(names))
+        # The journal itself is unaffected.
+        self.assertEqual(self.read(), TEXT)
+
+
 LAST_YEAR = "\n".join([
     "* 2026-11 November",
     "** 2026-11-30 Monday",

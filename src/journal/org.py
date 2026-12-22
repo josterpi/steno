@@ -401,6 +401,23 @@ class Journal:
             return []
         return sorted(int(m.group(1)) for n in names if (m := name.fullmatch(n)))
 
+    def conflict_files(self) -> list[str]:
+        """Syncthing conflict copies of journal files, e.g.
+        personal-2027.sync-conflict-20270104-101010-ABCDEFG.org. Not resolved here."""
+        stem, dot, ext = self.pattern.rpartition(".")
+        if not dot:
+            stem, ext = self.pattern, ""
+        name = re.compile(
+            re.escape(stem).replace(re.escape("{year}"), r"\d{4}")
+            + r"\.sync-conflict-[^/]+"
+            + (re.escape("." + ext) if ext else "")
+        )
+        try:
+            names = os.listdir(self.directory)
+        except FileNotFoundError:
+            return []
+        return sorted(n for n in names if name.fullmatch(n))
+
     def read(self, year: int) -> Document | None:
         try:
             with open(self.path(year), "rb") as f:

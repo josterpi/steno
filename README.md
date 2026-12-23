@@ -1,6 +1,6 @@
 # Steno
 
-A phone-first web page for a personal [org-mode](https://orgmode.org) journal.
+A phone-first web page for an [org-mode](https://orgmode.org) journal.
 
 The org file is the only data store. Emacs can edit the same file, and a sync
 tool such as Syncthing can carry it between devices; the app reads and parses

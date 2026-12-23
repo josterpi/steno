@@ -1,6 +1,6 @@
 # Steno: v1 spec
 
-A phone-first web page for a personal org-mode journal. One user, reached over
+A phone-first web page for an org-mode journal. One user, reached over
 Tailscale. The org file is the only data store. Emacs edits the same file, and
 Syncthing syncs it between devices.
 

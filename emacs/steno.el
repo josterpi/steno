@@ -13,11 +13,15 @@
 ;;   (setq steno-directory "~/org")
 ;;   (add-hook 'org-mode-hook #'steno-setup-buffer)
 ;;   (global-set-key (kbd "C-c j") #'steno-new-entry)
+;;
+;; For more than one journal, set `steno-journals'.
 
 ;;; Code:
 
 (require 'autorevert)
 (require 'org)
+
+(declare-function evil-insert-state "evil-states")
 
 (defgroup steno nil
   "Write the Steno journal from Emacs."
@@ -28,8 +32,17 @@
   :type 'directory)
 
 (defcustom steno-file-pattern "personal-{year}.org"
-  "Name of the yearly files.  Same as STENO_PATTERN."
+  "Name of the yearly files.  Same as STENO_PATTERN.
+Not used if `steno-journals' is set."
   :type 'string)
+
+(defcustom steno-journals nil
+  "Journals to write, if there is more than one.
+Each element is (NAME . PATTERN), where PATTERN is like
+`steno-file-pattern'.  Commands use the first journal unless told
+otherwise.  A journal outside `steno-directory' needs an absolute PATTERN."
+  :type '(alist :key-type (string :tag "Name")
+                :value-type (string :tag "File pattern")))
 
 (defconst steno--header "#+STARTUP: show2levels\n\n"
   "Start of a new yearly file, as the app writes it.")
@@ -39,24 +52,46 @@
   (let ((system-time-locale "C"))
     (format-time-string format time)))
 
-(defun steno--file (time)
-  "Return the journal file for the year of TIME."
+(defun steno--pattern (journal)
+  "Return the file pattern of JOURNAL, a name in `steno-journals'.
+If JOURNAL is nil, return that of the default journal."
+  (cond (journal (or (cdr (assoc journal steno-journals))
+                     (user-error "No journal named %s in `steno-journals'"
+                                 journal)))
+        (steno-journals (cdar steno-journals))
+        (t steno-file-pattern)))
+
+(defun steno--read-journal ()
+  "With a prefix argument, ask for one of `steno-journals'."
+  (when (and current-prefix-arg steno-journals)
+    (completing-read "Journal: " steno-journals nil t nil nil
+                     (caar steno-journals))))
+
+(defun steno--file (time journal)
+  "Return the file of JOURNAL for the year of TIME."
   (expand-file-name
-   (string-replace "{year}" (steno--format "%Y" time) steno-file-pattern)
+   (string-replace "{year}" (steno--format "%Y" time) (steno--pattern journal))
    steno-directory))
 
+(defun steno--matches-pattern-p (file pattern)
+  "Return non-nil if FILE is one of the yearly files named by PATTERN."
+  (string-match-p
+   (concat "\\`"
+           (mapconcat #'regexp-quote
+                      (split-string (expand-file-name pattern steno-directory)
+                                    "{year}")
+                      "[0-9]\\{4\\}")
+           "\\'")
+   (expand-file-name file)))
+
 (defun steno--journal-buffer-p ()
-  "Return non-nil if this buffer visits one of the yearly files."
+  "Return non-nil if this buffer visits a yearly file of any journal."
   (and buffer-file-name
-       (string-match-p
-        (concat "\\`"
-                (mapconcat #'regexp-quote
-                           (split-string (expand-file-name steno-file-pattern
-                                                           steno-directory)
-                                         "{year}")
-                           "[0-9]\\{4\\}")
-                "\\'")
-        (expand-file-name buffer-file-name))))
+       (seq-some (lambda (pattern)
+                   (steno--matches-pattern-p buffer-file-name pattern))
+                 (if steno-journals
+                     (mapcar #'cdr steno-journals)
+                   (list steno-file-pattern)))))
 
 ;;;###autoload
 (defun steno-setup-buffer ()
@@ -71,9 +106,9 @@ Meant for `org-mode-hook'."
     ;; Add a CLOSED line when a TODO is done, as the app does.
     (setq-local org-log-done 'time)))
 
-(defun steno--visit (time)
-  "Switch to the journal for the year of TIME, up to date with the disk."
-  (let ((file (steno--file time)))
+(defun steno--visit (time journal)
+  "Switch to JOURNAL for the year of TIME, up to date with the disk."
+  (let ((file (steno--file time journal)))
     (switch-to-buffer (find-file-noselect file t))
     (steno-setup-buffer)
     (unless (verify-visited-file-modtime)
@@ -125,36 +160,45 @@ it and TITLE-FORMAT its full text.  Search from point to LIMIT, a marker."
     (steno--goto-heading "**" "%Y-%m-%d" "%Y-%m-%d %A" time end))
   (steno--goto-section-end 2))
 
-(defun steno--add (heading body time)
-  "Add HEADING and BODY at the end of the day of TIME.
-Leave point at the end of the heading."
-  (steno--visit time)
+(defun steno--add (heading body time journal)
+  "Add HEADING and BODY at the end of the day of TIME in JOURNAL.
+Leave point at the end of the heading, ready to type."
+  (steno--visit time journal)
   (steno--goto-day-end time)
   (save-excursion (insert heading "\n" body))
   (end-of-line)
-  (org-reveal))
+  (org-reveal)
+  ;; In normal state the cursor would move back onto the space after the
+  ;; stars, and text inserted before that space breaks the heading.
+  (when (bound-and-true-p evil-local-mode)
+    (evil-insert-state)))
 
 ;;;###autoload
-(defun steno-open (&optional time)
-  "Open this year's journal.  TIME defaults to now."
-  (interactive)
-  (steno--visit (or time (current-time)))
+(defun steno-open (&optional time journal)
+  "Open this year's journal.  TIME defaults to now.
+JOURNAL is a name in `steno-journals' and defaults to the first.  With a
+prefix argument, ask for it."
+  (interactive (list nil (steno--read-journal)))
+  (steno--visit (or time (current-time)) journal)
   (goto-char (point-max)))
 
 ;;;###autoload
-(defun steno-new-entry (&optional time)
+(defun steno-new-entry (&optional time journal)
   "Start an entry at the end of today, from any buffer.
-TIME defaults to now."
-  (interactive)
+TIME defaults to now.  JOURNAL is a name in `steno-journals' and defaults
+to the first.  With a prefix argument, ask for it."
+  (interactive (list nil (steno--read-journal)))
   (let ((time (or time (current-time))))
-    (steno--add "*** " (steno--format "[%Y-%m-%d %a %H:%M]\n" time) time)))
+    (steno--add "*** " (steno--format "[%Y-%m-%d %a %H:%M]\n" time)
+                time journal)))
 
 ;;;###autoload
-(defun steno-new-todo (&optional time)
+(defun steno-new-todo (&optional time journal)
   "Start a TODO at the end of today, from any buffer.
-TIME defaults to now."
-  (interactive)
-  (steno--add "*** TODO " "" (or time (current-time))))
+TIME defaults to now.  JOURNAL is a name in `steno-journals' and defaults
+to the first.  With a prefix argument, ask for it."
+  (interactive (list nil (steno--read-journal)))
+  (steno--add "*** TODO " "" (or time (current-time)) journal))
 
 (provide 'steno)
 ;;; steno.el ends here

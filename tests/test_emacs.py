@@ -138,6 +138,67 @@ class EmacsTest(unittest.TestCase):
         self.assertEqual(out, "(t t time)(nil nil)")
         self.assertNotEqual(os.stat(self.path).st_ino, inode)  # replaced, not rewritten
 
+    JOURNALS = (
+        "(setq steno-journals"
+        ' \'(("work" . "journal-{year}.org") ("scratch" . "scratch-{year}.org")))'
+    )
+    WHEN = "(encode-time 0 5 9 4 1 2027)"
+
+    def test_journals(self):
+        self.emacs(
+            f"{self.JOURNALS}"
+            f' (steno-new-entry {self.WHEN}) (insert "Default") (save-buffer)'
+            # From a buffer of the other journal, the default is still the first.
+            f' (steno-new-entry {self.WHEN} "scratch") (insert "Named") (save-buffer)'
+            f' (steno-new-todo {self.WHEN}) (insert "Todo") (save-buffer)'
+        )
+        head = HEADER + "* 2027-01 January\n** 2027-01-04 Monday\n"
+        stamp = "[2027-01-04 Mon 09:05]\n"
+        for name, entries in {
+            "journal-2027.org": f"*** Default\n{stamp}*** TODO Todo\n",
+            "scratch-2027.org": f"*** Named\n{stamp}",
+        }.items():
+            with open(os.path.join(self.dir, name)) as f:
+                self.assertEqual(f.read(), head + entries)
+        self.assertFalse(os.path.exists(self.path))  # steno-file-pattern is unused
+
+    def test_journals_buffer_settings(self):
+        out = self.emacs(
+            f"{self.JOURNALS}"
+            ' (dolist (name \'("journal-2027.org" "scratch-2027.org" "personal-2027.org"))'
+            "  (find-file (expand-file-name name steno-directory))"
+            "  (princ (list auto-revert-mode file-precious-flag)))"
+        )
+        self.assertEqual(out, "(t t)(t t)(nil nil)")
+
+    def test_prefix_argument_asks_for_journal(self):
+        out = self.emacs(
+            f"{self.JOURNALS}"
+            " (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) \"scratch\")))"
+            "  (call-interactively #'steno-open) (princ (buffer-name))"
+            "  (let ((current-prefix-arg '(4)))"
+            "   (call-interactively #'steno-open) (princ (buffer-name))))"
+        )
+        self.assertRegex(out, r"^journal-\d{4}\.orgscratch-\d{4}\.org$")
+
+    def test_unknown_journal_is_refused(self):
+        out = self.emacs(
+            f"{self.JOURNALS}"
+            ' (condition-case nil (steno-new-entry nil "nope") (user-error (princ "refused")))'
+        )
+        self.assertEqual(out, "refused")
+        self.assertEqual(os.listdir(self.dir), [])
+
+    def test_evil_starts_in_insert_state(self):
+        for enabled, expected in (("t", "insert"), ("nil", "")):
+            with self.subTest(evil=enabled):
+                out = self.emacs(
+                    f"(defvar evil-local-mode {enabled})"  # evil itself is not needed
+                    " (defun evil-insert-state () (princ \"insert\"))"
+                    f" (steno-new-entry {self.WHEN})"
+                )
+                self.assertEqual(out, expected)
+
 
 if __name__ == "__main__":
     unittest.main()

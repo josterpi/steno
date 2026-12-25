@@ -114,7 +114,22 @@ or later and no other packages.
 
 `steno-new-entry` and `steno-new-todo` work from any buffer. They open this
 year's file, add today's month and day headings if they are missing, and leave
-the cursor on the new heading. Save as usual with `C-x C-s`.
+the cursor on the new heading. Save as usual with `C-x C-s`. With evil-mode,
+they start in insert state.
+
+For more than one journal, set `steno-journals` instead of
+`steno-file-pattern`. The commands use the first journal; `C-u` before one asks
+which to use, or a journal can have its own key:
+
+```elisp
+(setq steno-journals '(("work"    . "journal-{year}.org")
+                       ("scratch" . "scratch-{year}.org")))
+
+(defun my/scratch-new-entry ()
+  (interactive)
+  (steno-new-entry nil "scratch"))
+(global-set-key (kbd "C-c s") #'my/scratch-new-entry)
+```
 
 `steno-setup-buffer` changes three settings, in journal buffers only:
 

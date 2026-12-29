@@ -112,6 +112,28 @@ or later and no other packages.
 (global-set-key (kbd "C-c J") #'steno-open)
 ```
 
+Or with use-package:
+
+```elisp
+(use-package steno
+  :ensure nil                           ; not on ELPA; :vc installs it
+  :vc (:url "https://github.com/josterpi/steno" :lisp-dir "emacs" :rev :newest)
+  :custom
+  (steno-directory org-directory)
+  (steno-journals '(("work"    . "journal-{year}.org")
+                    ("scratch" . "scratch-{year}.org")))
+  :hook (org-mode . steno-setup-buffer)
+  :bind (("C-c j" . steno-new-entry)
+         ("C-c t" . steno-new-todo)
+         ("C-c J" . steno-open)
+         ("C-c s" . my/scratch-new-entry)))
+
+(defun my/scratch-new-entry ()
+  "Start an entry at the end of today in the scratch journal."
+  (interactive)
+  (steno-new-entry nil "scratch"))
+```
+
 `steno-new-entry` and `steno-new-todo` work from any buffer. They open this
 year's file, add today's month and day headings if they are missing, and leave
 the cursor on the new heading. Save as usual with `C-x C-s`. With evil-mode,

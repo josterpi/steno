@@ -444,7 +444,7 @@ async function showRecent(background = false) {
   Object.assign(state, {
     view: "journal", loaded: true, today: data.today, days: data.days, moreBefore: data.more_before,
     moreAfter: false, loadingBefore: false, loadingAfter: false, loadFailed: null,
-    open: new Set([data.today]),
+    open: new Set([...data.days.map((d) => d.key), data.today]),
   });
   for (const item of state.outbox) ensureDay(item.date);
   render();
@@ -634,7 +634,7 @@ function goToDay(key) {
 
 // "- item", "+ item", "1. item", "1) item", each optionally a "[ ]" checkbox.
 // "*" is left out: at the start of a line it is an org heading.
-const LIST_ITEM = /^([ \t]*)(?:([-+])|(\d+)([.)]))([ \t]+)(\[[ xX-]\][ \t]+)?/;
+const LIST_ITEM = /^([ \t]*)(?:([-+])|(\d+)([.)]))([ \t]+)(\[[ xX-]\](?:[ \t]+|$))?/;
 
 /**
  * Called just after a newline was typed at `caret` (so value[caret - 1] is
@@ -928,6 +928,14 @@ function counterpart(day, original) {
   return best;
 }
 
+/**
+ * Without the spaces phone keyboards leave at the ends of lines. A heading
+ * with no title keeps the space after its stars: without it, it is not a heading.
+ */
+function trimLineEnds(text) {
+  return text.replace(/(^\*+ )?[ \t]*$/gm, "$1");
+}
+
 /** Entry text as the server stores it after an edit: \n endings, final newline. */
 function serverForm(text) {
   const t = text.replace(/\r\n?/g, "\n");
@@ -957,7 +965,8 @@ async function save(kind) {
   if (!ed || ed.saving) return;
   clearTimeout(ed.retryTimer);
   ed.retryTimer = null;
-  if (ed.mode === "edit" && kind === "normal" && ed.text === ed.original) {
+  const text = trimLineEnds(ed.text);
+  if (ed.mode === "edit" && kind === "normal" && [ed.text, text].includes(ed.original)) {
     closeEditor();
     return;
   }
@@ -973,12 +982,12 @@ async function save(kind) {
   if (creating) ed.newId ??= ed.mode === "new" ? ed.id : newId();
   const createDate = ed.mode === "new" ? ed.date : ed.key;
   if (creating) {
-    result = await api("POST", "/api/entries", { id: ed.newId, date: createDate, text: ed.text });
+    result = await api("POST", "/api/entries", { id: ed.newId, date: createDate, text });
   } else {
     const target = kind === "overwrite" ? ed.conflict.current
                                         : { text: ed.original, occurrence: ed.occurrence };
     result = await api("PUT", "/api/entries", {
-      date: ed.key, original: target.text, occurrence: target.occurrence, text: ed.text,
+      date: ed.key, original: target.text, occurrence: target.occurrence, text,
     });
   }
   ed.saving = false;
@@ -991,7 +1000,7 @@ async function save(kind) {
   // An edit whose earlier attempt reached the server but whose answer was
   // lost now finds its original gone: if the file has exactly our text, it's saved.
   const alreadySaved = result.status === 409 && result.data.day
-    && result.data.day.entries.some((e) => e.text === serverForm(ed.text));
+    && result.data.day.entries.some((e) => e.text === serverForm(text));
 
   if (result.ok || alreadySaved) {
     state.editor = null;
@@ -1016,7 +1025,7 @@ async function save(kind) {
     // same ID (so never added twice) and the time it was written. The editor
     // is free for the next one.
     state.outbox.push({
-      id: ed.newId, date: createDate, text: ed.text, attempts: 1, next: Date.now() + backoff(1),
+      id: ed.newId, date: createDate, text, attempts: 1, next: Date.now() + backoff(1),
     });
     persistOutbox();
     state.editor = null;

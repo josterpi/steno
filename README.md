@@ -13,12 +13,15 @@ to named Tailscale users.
 ## What it does
 
 - **Journal:** the most recent days, oldest at the top and today at the
-  bottom. Tap a day to fold it, tap an entry to edit it in place.
+  bottom. The last 7 days with entries start unfolded. Tap a day to fold it, tap
+  an entry to edit it in place.
 - **+ Entry / + Todo:** a plain `<textarea>` (so swipe typing, dictation and
   autocorrect work), with the heading and timestamp already started. Lists
   continue on Enter, like Google Keep; Enter on an empty item ends the list.
 - **Editor buttons:** ☑ makes the current line a `- [ ]` item (or starts a list
   below the heading); [🕒] inserts the date and time as an org timestamp.
+- **Trailing spaces**, which phone keyboards tend to leave, are trimmed from
+  every line of an entry when you save it in the editor.
 - **TODO / DONE:** tap the keyword to toggle it. Marking done adds a
   `CLOSED: [...]` line, as Emacs does.
 - **Checkboxes:** `- [ ]` items show as checkboxes. Tap one to save it as

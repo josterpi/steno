@@ -42,8 +42,8 @@ Body text, lists, anything.
 ## Screens
 
 **Journal (home)**
-- Loads the 7 most recent days that have entries, plus today. Today is expanded
-  and earlier days are folded.
+- Loads the 7 most recent days that have entries, plus today, all expanded.
+  Days loaded by scrolling back are folded.
 - Oldest at the top, today at the bottom, scrolled to the bottom on open.
 - Scrolling up loads earlier days without moving the reader's position. It
   continues into the previous year's file.
@@ -73,6 +73,8 @@ This is the part that must be right. A bug here loses journal entries.
   client then shows the current version beside the unsaved text.
 - An edited entry must still start with one level-3 heading and contain no
   level-1 or level-2 headings. Otherwise reject it with a clear message.
+- The editor trims spaces and tabs from the ends of lines when saving. Ticking a
+  checkbox or toggling a TODO does not.
 - Everything outside the entry stays byte-for-byte the same, including line
   endings and trailing whitespace.
 - Hold a lock across read, change and write. Write a temp file in the same

@@ -54,6 +54,13 @@ class InstallTests(AppBase):
             with self.client.get(icon["src"]) as r:
                 self.assertEqual((r.status_code, r.mimetype), (200, "image/png"))
 
+    def test_page_title_names_the_instance(self):
+        for name, title in [("Scratch", "Scratch"), ("R&D <x>", "R&amp;D &lt;x&gt;"), ("", "Steno")]:
+            with self.subTest(name=name), mock.patch.dict(os.environ, {"STENO_NAME": name}):
+                response = self.client.get("/")
+                self.assertEqual(response.mimetype, "text/html")
+                self.assertIn(f"<title>{title}</title>", response.get_data(as_text=True))
+
     def test_manifest_accepts_shares(self):
         target = self.client.get("/manifest.webmanifest").get_json()["share_target"]
         # A form POST would be refused by check_writes().

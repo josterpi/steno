@@ -15,7 +15,7 @@ Configuration comes from environment variables:
                      the app must be reachable only through tailscale serve,
                      which sets that header and drops any the client sent.
                      Unset means no check.
-  STENO_NAME         name of the installed app, default Steno
+  STENO_NAME         page title and name of the installed app, default Steno
   STENO_HOST         default 127.0.0.1
   STENO_PORT         default 8765
 """
@@ -23,6 +23,7 @@ Configuration comes from environment variables:
 from __future__ import annotations
 
 import datetime as dt
+import html
 import os
 import re
 from urllib.parse import urlsplit
@@ -33,6 +34,10 @@ from .org import Busy, Conflict, Document, EntryError, Journal
 
 RECENT_DAYS = 7
 TODO = re.compile(r"\*\*\* TODO(?=[ \t\n]|$)")
+
+
+def app_name() -> str:
+    return os.environ.get("STENO_NAME") or "Steno"
 
 
 def has_content(day: dict) -> bool:
@@ -128,11 +133,13 @@ def create_app(
 
     @app.get("/")
     def index():
-        return send_from_directory(app.static_folder, "index.html")
+        with open(os.path.join(app.static_folder, "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        return page.replace("<title>Steno</title>", f"<title>{html.escape(app_name())}</title>", 1)
 
     @app.get("/manifest.webmanifest")
     def manifest():
-        name = os.environ.get("STENO_NAME") or "Steno"
+        name = app_name()
         icons = [("icon-192.png", "192x192", "any"), ("icon-512.png", "512x512", "any"),
                  ("icon-maskable-512.png", "512x512", "maskable")]
         response = jsonify(

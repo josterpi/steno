@@ -101,7 +101,7 @@ STENO_DIR=~/path/to/journal uv run steno
 | `STENO_STATE_DIR` | `~/.local/state/steno` | write lock and recent entry IDs; keep it outside any synced folder |
 | `STENO_ORIGINS` | | extra origins allowed to write, comma separated, e.g. `https://host.example.ts.net` behind a proxy |
 | `STENO_ALLOWED_LOGINS` | | Tailscale logins allowed in, comma separated; everyone else gets 403. Only meaningful behind `tailscale serve` |
-| `STENO_NAME` | `Steno` | name of the installed app |
+| `STENO_NAME` | `Steno` | page title and name of the installed app |
 | `STENO_HOST` | `127.0.0.1` | address to listen on |
 | `STENO_PORT` | `8765` | |
 

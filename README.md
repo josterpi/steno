@@ -18,6 +18,12 @@ to named Tailscale users.
 - **+ Entry / + Todo:** a plain `<textarea>` (so swipe typing, dictation and
   autocorrect work), with the heading and timestamp already started. Lists
   continue on Enter, like Google Keep; Enter on an empty item ends the list.
+- **Saving by itself:** when you leave the app, what you were writing is saved to
+  the journal and the editor stays open; later saves update the same entry.
+  **Done** saves and closes. **Discard** removes a new entry, or puts an edited
+  one back as it was when you opened it. If a save fails, the text stays on the
+  phone and is sent the next time the app is open. An entry with an empty heading
+  cannot be saved, so it too waits on the phone.
 - **Editor buttons:** ☑ makes the current line a `- [ ]` item (or starts a list
   below the heading); [🕒] inserts the date and time as an org timestamp.
 - **Trailing spaces**, which phone keyboards tend to leave, are trimmed from
@@ -66,7 +72,8 @@ day headings are added in date order.
   then replace the original atomically, keeping its permissions. If the file
   changes underneath (Emacs, Syncthing), the write starts over.
 - Each new entry carries a client-generated ID, remembered across restarts,
-  so a retried save never adds it twice.
+  so a retried save never adds it twice. If the ID comes back with other text
+  (the same draft open in two tabs), nothing is written and the page shows both.
 
 ## Running it
 

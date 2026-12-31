@@ -96,6 +96,13 @@ This is the part that must be right. A bug here loses journal entries.
 
 - Keep unsaved text in `localStorage` as it is typed. Clear it only after the
   server confirms the save.
+- When the app goes to the background, save unsaved text to the journal and keep
+  the editor open. The first save creates the entry; later ones edit it. An
+  untouched new entry is not saved.
+- The answer to a save can be lost when the app closes. The client remembers the
+  texts it sent, so that it recognizes its own entry and does not report a conflict.
+- Discard undoes everything done in the editor, saved or not. The ID of a removed
+  entry is remembered, so that a late retry does not bring it back.
 - Retry failed saves automatically. Show saving, saved or not saved at all times.
 - Give each new entry a client-generated ID, and have the server remember recent
   IDs across restarts, so that a retry never creates a duplicate. Do not write
@@ -129,7 +136,7 @@ atomic, and new entries are written exactly as the app writes them.
 - Editing one entry changes no other bytes.
 - A stale edit returns 409 and leaves the file untouched.
 - Two identical entries on one day: the right one is edited.
-- A retried create produces one entry.
+- A retried create produces one entry. A reused ID with other text returns 409.
 - Simultaneous writes both survive.
 
 ## Build order

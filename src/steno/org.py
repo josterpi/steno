@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import fcntl
+import hashlib
 import json
 import logging
 import os
@@ -240,6 +241,14 @@ class Document:
             self.block_text(i) == text for ref in self.days() if ref.key == day for i in ref.entries
         )
 
+    def entry_at(self, index: int) -> dict:
+        """An entry as the client names it: its text, and its position among
+        identical entries of its day."""
+        text = self.block_text(index)
+        ref = next(ref for ref in self.days() if index in ref.entries)
+        before = [i for r in self.days() if r.key == ref.key for i in r.entries if i < index]
+        return {"text": text, "occurrence": sum(self.block_text(i) == text for i in before)}
+
     # -- changes --
 
     def add_entry(self, date: dt.date, text: str) -> int:
@@ -260,6 +269,9 @@ class Document:
             text = text[: -len(self.newline)]  # it was the file's last line, unterminated
         self.blocks[index] = Block(split_lines(text, self.newline), 3, "entry")
         return index
+
+    def delete_entry(self, day: str, original: str, occurrence: int) -> None:
+        del self.blocks[self.find_entry(day, original, occurrence)]
 
     def toggle(self, day: str, original: str, occurrence: int, now: dt.datetime) -> int:
         self.find_entry(day, original, occurrence)
@@ -352,6 +364,11 @@ def atomic_write(path: str, data: bytes, like: os.stat_result | None, mode: int 
         os.close(dir_fd)
 
 
+def _digest(text: str) -> str:
+    """Tells whether two texts are the same, without keeping the text."""
+    return hashlib.sha256(_encode(text)).hexdigest()
+
+
 def _same_file_state(path: str, before: os.stat_result | None) -> bool:
     try:
         now = os.stat(path)
@@ -429,7 +446,8 @@ class Journal:
 
     def create_entry(self, entry_id: str, date: dt.date, text: str) -> str:
         """Add an entry. Returns "created", or "duplicate" if this entry ID
-        was already saved (a retry)."""
+        was already saved (a retry). Raises Conflict if the ID was saved with
+        other text, or discarded: this text is not in the journal."""
         if not isinstance(entry_id, str) or not _ENTRY_ID.fullmatch(entry_id):
             raise EntryError("The entry ID is missing or malformed.")
         normalized = prepare_entry(text, "\n", new=True)
@@ -437,7 +455,12 @@ class Journal:
         with self._locked():
             ids = self._load_ids()
             record = ids.get(entry_id)
+            if record and record["state"] == "discarded":
+                raise Conflict(day)
             if record and record["state"] == "done":
+                # Records from before digests were kept have none.
+                if record.get("digest", _digest(normalized)) != _digest(normalized):
+                    raise Conflict(day)
                 return "duplicate"
             if record is None:
                 # Remember the ID before writing. If we die between writing the
@@ -449,20 +472,63 @@ class Journal:
             def change(doc: Document) -> str:
                 if record is not None and doc.has_entry(day, normalized):
                     return "duplicate"
+                if record is not None and doc.has_entry(record["day"], record["text"]):
+                    raise Conflict(day)
                 doc.add_entry(date, text)
                 return "created"
 
             result = self._modify(date.year, change, create=True)
-            ids[entry_id] = {"state": "done", "t": time.time()}
+            ids[entry_id] = {"state": "done", "digest": _digest(normalized), "t": time.time()}
             self._save_ids(ids)
             return result
 
-    def edit_entry(self, date: dt.date, original: str, occurrence: int, new_text: str) -> None:
+    def discard_entry(self, entry_id: str, date: dt.date, original: str | None, occurrence: int) -> None:
+        """Remove an entry the client created and no longer wants. Its ID is
+        remembered, so that a late retry does not bring it back.
+
+        Without `original`, the client does not know if its create arrived:
+        remove what was saved under the ID, if anything was.
+        """
+        if not isinstance(entry_id, str) or not _ENTRY_ID.fullmatch(entry_id):
+            raise EntryError("The entry ID is missing or malformed.")
+        day = date.isoformat()
+        with self._locked():
+            ids = self._load_ids()
+            record = ids.get(entry_id)
+            if record and record["state"] == "discarded":
+                return
+
+            def change(doc: Document) -> None:
+                if original is not None:
+                    return doc.delete_entry(day, original, occurrence)
+                saved = [
+                    e for i in (i for ref in doc.days() if ref.key == day for i in ref.entries)
+                    if _digest((e := doc.entry_at(i))["text"])
+                    == (record.get("digest") or _digest(record.get("text", "")))
+                ]
+                if saved:
+                    doc.delete_entry(day, saved[-1]["text"], saved[-1]["occurrence"])
+                elif record["state"] == "done":
+                    raise Conflict(day)
+
+            if original is not None or record is not None:
+                try:
+                    self._modify(date.year, change)
+                except FileNotFoundError:
+                    raise Conflict(day) from None
+            ids[entry_id] = {"state": "discarded", "t": time.time()}
+            self._save_ids(ids)
+
+    def edit_entry(self, date: dt.date, original: str, occurrence: int, new_text: str) -> dict:
+        """Replace an entry. Returns it as saved: {text, occurrence}."""
         prepare_entry(new_text, "\n")  # reject bad text before taking the lock
         day = date.isoformat()
         with self._locked():
             try:
-                self._modify(date.year, lambda doc: doc.replace_entry(day, original, occurrence, new_text))
+                return self._modify(
+                    date.year,
+                    lambda doc: doc.entry_at(doc.replace_entry(day, original, occurrence, new_text)),
+                )
             except FileNotFoundError:
                 raise Conflict(day) from None
 

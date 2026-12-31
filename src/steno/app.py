@@ -262,6 +262,11 @@ def create_app(
             status = journal.create_entry(body.get("id"), date, body.get("text"))
         except EntryError as e:
             return jsonify(error=str(e)), 400
+        except Conflict:
+            return jsonify(
+                error="This entry was already saved with other text, or discarded. Nothing was saved.",
+                day=current_day(date),
+            ), 409
         except Busy as e:
             return jsonify(error=str(e)), 503
         return jsonify(status=status, day=current_day(date)), 201 if status == "created" else 200
@@ -273,6 +278,15 @@ def create_app(
         date = parse_date(body.get("date"))
         original, occurrence = entry_ref(body)
         return write(date, lambda: journal.edit_entry(date, original, occurrence, body.get("text")))
+
+    @app.post("/api/entries/discard")
+    def discard():
+        """Remove an entry created with this ID. Leave out "original" if it is
+        not known whether the create arrived."""
+        body = request.get_json(silent=True) or {}
+        date = parse_date(body.get("date"))
+        original, occurrence = entry_ref(body) if "original" in body else (None, 0)
+        return write(date, lambda: journal.discard_entry(body.get("id"), date, original, occurrence))
 
     @app.post("/api/entries/toggle")
     def toggle():
@@ -294,7 +308,7 @@ def create_app(
         """Run an edit. On a conflict, send the day as it is now, so the client
         can show it beside the unsaved text."""
         try:
-            change()
+            entry = change()
         except EntryError as e:
             return jsonify(error=str(e)), 400
         except Conflict:
@@ -304,7 +318,7 @@ def create_app(
             ), 409
         except Busy as e:
             return jsonify(error=str(e)), 503
-        return jsonify(day=current_day(date))
+        return jsonify(day=current_day(date), entry=entry)
 
     return app
 

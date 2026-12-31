@@ -136,6 +136,22 @@ class AppTests(AppBase):
         self.assertEqual((r.status_code, r.get_json()["status"]), (200, "duplicate"))
         self.assertEqual(self.read().count("*** Hello"), 1)
 
+    def test_reused_id_with_other_text_is_409_with_the_day(self):
+        body = {"id": "abc123", "date": "2027-01-11", "text": "*** Hello\n"}
+        self.post(body)
+        r = self.post({**body, "text": "*** Other\n"})
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual([e["text"] for e in r.get_json()["day"]["entries"]], ["*** Hello\n"])
+
+    def test_discard(self):
+        body = {"id": "abc123", "date": "2027-01-11"}
+        self.post({**body, "text": "*** Hello\n"})
+        url, headers = "/api/entries/discard", {"Origin": ORIGIN}
+        self.assertEqual(self.client.post(url, json=body, headers={"Origin": "http://evil.test"}).status_code, 403)
+        r = self.client.post(url, json={**body, "original": "*** Hello\n", "occurrence": 0}, headers=headers)
+        self.assertEqual((r.status_code, r.get_json()["day"]["entries"]), (200, []))
+        self.assertEqual(self.read(), TEXT)
+
     def test_bad_entry_is_400_with_message(self):
         r = self.post({"id": "x1", "date": "2027-01-11", "text": "** not an entry"})
         self.assertEqual(r.status_code, 400)

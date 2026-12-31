@@ -28,10 +28,14 @@ const state = {
   // The one open editor, or null:
   // {mode: "new"|"edit", text, saving, status, bad,
   //  new:  id, date, template, cursor, todo
-  //  edit: key, original, occurrence, conflict: null | {current: entry|null}, newId}
+  //  edit: key, original, occurrence, conflict: null | {current: entry|null}, copyId
+  //  opened: what Discard goes back to: the entry's text, or null to remove it
+  //  sent: texts sent to the server without an answer yet; it may have any of them
+  //  clean: the text last saved}
+  // A new entry becomes an edit of itself once it is first saved.
   editor: null,
   // New entries whose first save failed for lack of a connection, retried
-  // until the server confirms them: [{id, date, text, attempts, next, error}].
+  // until the server confirms them: [{id, date, text, sent, attempts, next, error}].
   outbox: [],
   inFlight: 0,       // saves under way
   savedAt: 0,        // time of the last confirmed save
@@ -76,7 +80,7 @@ function persistDraft() {
     writeStored(DRAFT_KEY, null);
     return;
   }
-  const { saving, status, bad, retryTimer, ...keep } = ed;
+  const { saving, status, bad, note, finish, retryTimer, retryKind, ...keep } = ed;
   writeStored(DRAFT_KEY, keep);
 }
 
@@ -115,10 +119,12 @@ function newId() {
 
 async function api(method, url, body) {
   try {
+    const json = JSON.stringify(body);
     const response = await fetch(url, {
       method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: json,
+      keepalive: json.length < 20000, // goes on if the app is closed; browsers allow 64 KB
     });
     const data = await response.json().catch(() => ({}));
     return { ok: response.ok, status: response.status, data };
@@ -138,9 +144,9 @@ async function getJSON(url) {
 }
 
 function failureMessage(result) {
-  if (result.status === 0) return "Not saved: no connection. Tap Save to try again.";
+  if (result.status === 0) return "Not saved: no connection. Tap Done to try again.";
   if (result.data.error) return `Not saved: ${result.data.error}`;
-  return `Not saved (HTTP ${result.status}). Tap Save to try again.`;
+  return `Not saved (HTTP ${result.status}). Tap Done to try again.`;
 }
 
 // --- Rendering helpers -----------------------------------------------------
@@ -759,6 +765,7 @@ function renderEditor() {
       try { handleNewline(textarea, ed.text); } finally { applying = false; }
     }
     ed.text = textarea.value;
+    if (ed.status === "Saved.") setEditorStatus("");
     persistDraft();
     autosize(textarea);
   });
@@ -793,8 +800,8 @@ function renderEditor() {
     };
     const tools = el("div", "editor-tools");
     tools.append(tool("☑", "Add a checkbox", addCheckbox), tool("[🕒]", "Add the date and time", addTimestamp));
-    actions.append(tools, button("secondary", "Cancel", cancelEditor));
-    const saveButton = el("button", "primary", "Save");
+    actions.append(tools, button("secondary", "Discard", discardEditor));
+    const saveButton = el("button", "primary", "Done");
     saveButton.type = "submit";
     actions.append(saveButton);
   }
@@ -854,14 +861,20 @@ function watchKeyboard() {
 
 function editorChanged() {
   const ed = state.editor;
-  if (!ed) return false;
-  return ed.text !== (ed.mode === "new" ? ed.template : ed.original);
+  if (!ed || ed.text === ed.clean) return false;
+  const base = ed.mode === "new" ? ed.template : ed.original;
+  return ed.text !== base && !sameEntry(trimLineEnds(ed.text), ed.mode === "new" ? trimLineEnds(base) : base);
+}
+
+/** True if the open editor has text the journal may not have. */
+function unsaved() {
+  return editorChanged() || !!state.editor?.sent?.length;
 }
 
 /** True if an editor with changes is open (and says so); closes an unchanged one. */
 function busyWithOtherEditor() {
   if (!state.editor) return false;
-  if (!editorChanged() && !state.editor.saving) {
+  if (!unsaved() && !state.editor.saving) {
     state.editor = null;
     return false;
   }
@@ -870,7 +883,7 @@ function busyWithOtherEditor() {
     render();
   }
   focusEditor(null);
-  setEditorStatus("Save or cancel this first.", true);
+  setEditorStatus("Tap Done or Discard first.", true);
   return true;
 }
 
@@ -899,7 +912,7 @@ function startEdit(key, entry) {
   if (busyWithOtherEditor()) return;
   state.editor = {
     mode: "edit", key, original: entry.text, occurrence: entry.occurrence,
-    text: entry.text, conflict: null,
+    text: entry.text, opened: entry.text, conflict: null,
   };
   persistDraft();
   setBarStatus("");
@@ -915,9 +928,46 @@ function closeEditor() {
   checkSentinels();
 }
 
-function cancelEditor() {
-  if (editorChanged() && !confirm("Discard your changes?")) return;
-  closeEditor();
+/**
+ * Undo everything done in this editor, including what was saved on the way:
+ * remove a new entry, or put an edited one back as it was when opened.
+ */
+async function discardEditor() {
+  const ed = state.editor;
+  const written = () => ed.sent?.length
+    || (ed.mode === "edit" && (ed.opened === null || ed.original !== ed.opened));
+  if (!editorChanged() && !written() && !ed.saving) return closeEditor();
+  const isNew = ed.mode === "new" || ed.opened === null;
+  if (!confirm(isNew ? "Discard this entry?" : "Discard your changes?")) return;
+  ed.finish = false;
+  if (ed.saving) await lastSave;
+  if (state.editor !== ed || ed.conflict) return;
+  if (!written()) return closeEditor();
+
+  clearTimeout(ed.retryTimer);
+  ed.retryTimer = null;
+  ed.saving = true;
+  state.inFlight++;
+  renderSyncStatus();
+  setEditorStatus("Discarding…");
+  enableEditorButtons(false);
+  const date = ed.mode === "new" ? ed.date : ed.key;
+  const target = ed.mode === "edit" ? { text: ed.original, occurrence: ed.occurrence } : null;
+  const result = await sendEntry({ id: ed.id, date, text: isNew ? null : ed.opened, sent: ed.sent, target });
+  ed.saving = false;
+  state.inFlight--;
+  if (result.ok) {
+    upsertDay(result.data.day);
+    closeEditor();
+    return;
+  }
+  if (result.status === 409 && result.data.day) {
+    showConflict(ed, result.data.day);
+    return;
+  }
+  enableEditorButtons(true);
+  renderSyncStatus();
+  setEditorStatus(failureMessage(result).replace("Not saved", "Not discarded").replace("Tap Done", "Tap Discard"), true);
 }
 
 /** Best guess at which entry in the day is the one we were editing. */
@@ -952,6 +1002,49 @@ function isOffline(result) {
   return result.status === 0 || result.status >= 500;
 }
 
+/** The same entry, apart from blank lines at its end, which the server may trim. */
+function sameEntry(a, b) {
+  return serverForm(a).trimEnd() === serverForm(b).trimEnd();
+}
+
+function lastMatch(day, texts) {
+  return day.entries.filter((e) => texts.some((t) => sameEntry(e.text, t))).at(-1);
+}
+
+/**
+ * Save `text` as a new entry (no `target`) or over the entry `target`; with
+ * text null, remove the entry. The answer to an earlier save may have been
+ * lost, so if the server refuses because the entry is not as expected, look for
+ * one of our own texts (`sent`) in the day, and carry on from there.
+ */
+async function sendEntry({ id, date, text, sent, target }) {
+  for (let tries = 1; ; tries++) {
+    const ref = target && { original: target.text, occurrence: target.occurrence };
+    let result;
+    if (text === null) result = await api("POST", "/api/entries/discard", { id, date, ...ref });
+    else if (target) result = await api("PUT", "/api/entries", { date, text, ...ref });
+    else result = await api("POST", "/api/entries", { id, date, text });
+    if (result.status !== 409 || !result.data.day || tries === 4) return result;
+    const ours = lastMatch(result.data.day, sent ?? []);
+    if (!ours) return result;
+    if (text !== null && sameEntry(ours.text, text)) {
+      return { ok: true, status: 200, data: { day: result.data.day, entry: ours } };
+    }
+    target = ours;
+  }
+}
+
+function showConflict(ed, day) {
+  upsertDay(day);
+  const lookFor = ed.mode === "new" ? ed.text : ed.original;
+  if (ed.mode === "new") Object.assign(ed, { mode: "edit", key: ed.date, original: ed.text, occurrence: 0, opened: null });
+  ed.conflict = { current: counterpart(day, lookFor) };
+  persistDraft();
+  render();
+  setEditorStatus("Not saved.", true);
+  document.querySelector(".editor").scrollIntoView({ block: "start" });
+}
+
 /** Wait before retry number n (1, 2, ...). */
 function backoff(n) {
   return [2, 5, 10, 30, 60][Math.min(n, 5) - 1] * 1000;
@@ -965,107 +1058,153 @@ function enableEditorButtons(on) {
   document.querySelectorAll(".editor button").forEach((b) => { b.disabled = !on; });
 }
 
-// kind: "normal", "overwrite" (replace the conflicting current version), "asNew"
-async function save(kind) {
+let lastSave = Promise.resolve();
+
+// kind: "normal", "overwrite" (replace the conflicting current version), "asNew",
+// or "auto", which leaves the editor open
+function save(kind) {
   const ed = state.editor;
-  if (!ed || ed.saving) return;
-  clearTimeout(ed.retryTimer);
-  ed.retryTimer = null;
-  const text = trimLineEnds(ed.text);
-  if (ed.mode === "edit" && kind === "normal" && [ed.text, text].includes(ed.original)) {
-    closeEditor();
+  if (!ed) return lastSave;
+  if (ed.saving) {
+    if (kind !== "auto") ed.finish = true; // Done, during an automatic save
+    return lastSave;
+  }
+  lastSave = saveEditor(ed, kind);
+  return lastSave;
+}
+
+/** Save what is in the editor and keep it open: the app may be about to close. */
+function autosave() {
+  const ed = state.editor;
+  // Known to be offline: the draft on this phone has the text.
+  if (!ed || ed.saving || ed.conflict || !unsaved() || navigator.onLine === false) return;
+  save("auto");
+}
+
+/** Close the editor after its text is in the journal. */
+async function finishEditor(ed) {
+  state.editor = null;
+  persistDraft();
+  setBarStatus("Saved", false, true);
+  refreshConflicts();
+  if (ed.opened === null && state.moreAfter) {
+    // Saved for today while looking at an older month: go to today.
+    await showRecent();
     return;
   }
+  render();
+  if (ed.opened === null) scrollToBottom();
+  checkSentinels();
+}
+
+async function saveEditor(ed, kind) {
+  clearTimeout(ed.retryTimer);
+  ed.retryTimer = null;
+  if (kind === "normal" && !unsaved()) {
+    if (ed.mode === "edit" && ed.opened === null) await finishEditor(ed); // saved automatically before
+    else closeEditor();
+    return;
+  }
+  const typed = ed.text;
+  const text = trimLineEnds(typed);
   ed.saving = true;
+  ed.sent = [...(ed.sent ?? []).filter((t) => t !== text), text];
+  persistDraft(); // before sending, in case the answer never gets here
   state.inFlight++;
   renderSyncStatus();
   setEditorStatus("Saving…");
-  enableEditorButtons(false);
+  if (kind !== "auto") enableEditorButtons(false);
 
   await ticksSaved; // the text being edited may include a tick still on its way
-  let result;
-  const creating = ed.mode === "new" || kind === "asNew";
-  if (creating) ed.newId ??= ed.mode === "new" ? ed.id : newId();
-  const createDate = ed.mode === "new" ? ed.date : ed.key;
-  if (creating) {
-    result = await api("POST", "/api/entries", { id: ed.newId, date: createDate, text });
-  } else {
-    const target = kind === "overwrite" ? ed.conflict.current
-                                        : { text: ed.original, occurrence: ed.occurrence };
-    result = await api("PUT", "/api/entries", {
-      date: ed.key, original: target.text, occurrence: target.occurrence, text,
-    });
-  }
+  const wasNew = ed.mode === "new";
+  const creating = wasNew || kind === "asNew";
+  if (kind === "asNew") ed.copyId ??= newId();
+  const id = kind === "asNew" ? ed.copyId : ed.id;
+  const date = wasNew ? ed.date : ed.key;
+  let target = null;
+  if (kind === "overwrite") target = ed.conflict.current;
+  else if (!creating) target = { text: ed.original, occurrence: ed.occurrence };
+  const result = await sendEntry({ id, date, text, sent: ed.sent, target });
   ed.saving = false;
   state.inFlight--;
+  const closing = kind !== "auto" || !!ed.finish;
+  ed.finish = false;
   if (state.editor !== ed) {
     renderSyncStatus();
     return;
   }
 
-  // An edit whose earlier attempt reached the server but whose answer was
-  // lost now finds its original gone: if the file has exactly our text, it's saved.
-  const alreadySaved = result.status === 409 && result.data.day
-    && result.data.day.entries.some((e) => e.text === serverForm(text));
-
-  if (result.ok || alreadySaved) {
-    state.editor = null;
-    persistDraft();
+  if (result.ok) {
+    const entry = result.data.entry ?? lastMatch(result.data.day, [text]);
+    const redraw = wasNew || !!ed.conflict;
+    Object.assign(ed, {
+      mode: "edit", key: date, original: entry?.text ?? serverForm(text), occurrence: entry?.occurrence ?? 0,
+      clean: typed, sent: [], conflict: null, attempts: 0,
+    });
+    if (wasNew) ed.opened = null;
     state.savedAt = Date.now();
-    setBarStatus("Saved", false, true);
+    upsertDay(result.data.day);
     if (creating) loadMonths();
-    refreshConflicts();
-    if (ed.mode === "new" && state.moreAfter) {
-      // Saved for today while looking at an older month: go to today.
-      await showRecent();
+    if (closing && !editorChanged()) {
+      await finishEditor(ed);
       return;
     }
-    upsertDay(result.data.day);
-    render();
-    if (ed.mode === "new") scrollToBottom();
-    checkSentinels();
+    persistDraft();
+    if (redraw) render(); // it now belongs in its day
+    else renderSyncStatus();
+    if (closing) {
+      await saveEditor(ed, "normal"); // typed on while it was being saved
+      return;
+    }
+    setEditorStatus(ed.note ?? (editorChanged() ? "" : "Saved."));
+    if (document.visibilityState === "hidden" && editorChanged()) await saveEditor(ed, "auto");
     return;
   }
-  if (creating && isOffline(result)) {
+  if (closing && creating && isOffline(result)) {
     // No connection: the entry goes to the outbox and is retried with the
     // same ID (so never added twice) and the time it was written. The editor
     // is free for the next one.
     state.outbox.push({
-      id: ed.newId, date: createDate, text, attempts: 1, next: Date.now() + backoff(1),
+      id, date, text: trimLineEnds(ed.text), sent: ed.sent, attempts: 1, next: Date.now() + backoff(1),
     });
     persistOutbox();
     state.editor = null;
     persistDraft();
-    ensureDay(createDate);
+    ensureDay(date);
     render();
-    if (ed.mode === "new") scrollToBottom();
+    if (wasNew) scrollToBottom();
     setBarStatus("No connection. Saved on this phone; it will be sent when the connection is back.", true);
     scheduleOutbox();
     return;
   }
   if (result.status === 409 && result.data.day) {
-    upsertDay(result.data.day);
-    ed.conflict = { current: counterpart(result.data.day, ed.original) };
-    persistDraft();
-    render();
-    setEditorStatus("Not saved.", true);
-    document.querySelector(".editor").scrollIntoView({ block: "start" });
+    showConflict(ed, result.data.day);
     return;
   }
   enableEditorButtons(true);
   if (isOffline(result)) {
-    // An edit keeps its editor (the text is in the draft) and retries there.
+    // The editor stays open (the text is in the draft) and retries.
     ed.attempts = (ed.attempts || 0) + 1;
     const wait = backoff(ed.attempts);
-    ed.retryTimer = setTimeout(() => save(kind), wait);
+    ed.retryKind = closing && kind === "auto" ? "normal" : kind;
+    ed.retryTimer = setTimeout(() => save(ed.retryKind), wait);
     persistDraft();
     const why = result.status === 0 ? "no connection" : "server error";
-    setEditorStatus(`Not saved: ${why}. Retrying in ${wait / 1000} s, or tap Save.`, true);
+    setEditorStatus(`Not saved: ${why}. Retrying in ${wait / 1000} s, or tap Done.`, true);
     renderSyncStatus();
     return;
   }
+  ed.sent = ed.sent.filter((t) => t !== text); // refused, so not in the journal
+  persistDraft();
   setEditorStatus(failureMessage(result), true);
   renderSyncStatus();
+}
+
+/** Back in the app, or back online: try again at once. */
+function retryEditor() {
+  const ed = state.editor;
+  if (ed?.retryTimer) save(ed.retryKind);
+  else if (ed?.sent?.length) autosave();
 }
 
 // Ticks show at once and are saved one after another, because each save names
@@ -1121,7 +1260,7 @@ async function saveTick(tick) {
     await showChangedDay(result.data.day);
     setBarStatus("Not saved: that entry had changed. Showing it as it is now.", true);
   } else {
-    setBarStatus(failureMessage(result).replace(" Tap Save to try again.", ""), true);
+    setBarStatus(failureMessage(result).replace(" Tap Done to try again.", ""), true);
   }
 }
 
@@ -1142,7 +1281,7 @@ async function toggleTodo(key, entry) {
     if (result.ok) setBarStatus("Saved", false, true);
     else setBarStatus("Not saved: that entry had changed. Showing it as it is now.", true);
   } else {
-    setBarStatus(failureMessage(result).replace(" Tap Save to try again.", ""), true);
+    setBarStatus(failureMessage(result).replace(" Tap Done to try again.", ""), true);
   }
 }
 
@@ -1177,7 +1316,7 @@ async function flushOutbox(now = false) {
       if (item.error || (!now && item.next > Date.now())) continue;
       state.inFlight++;
       renderSyncStatus();
-      const result = await api("POST", "/api/entries", { id: item.id, date: item.date, text: item.text });
+      const result = await sendEntry(item);
       state.inFlight--;
       if (result.ok) {
         state.outbox = state.outbox.filter((o) => o.id !== item.id);
@@ -1210,7 +1349,7 @@ function reopenOutboxItem(item) {
   state.outbox = state.outbox.filter((o) => o.id !== item.id);
   persistOutbox();
   state.editor = {
-    mode: "new", todo: false, id: item.id, date: item.date, template: "", text: item.text, cursor: null,
+    mode: "new", todo: false, id: item.id, date: item.date, template: "", text: item.text, sent: item.sent, cursor: null,
     status: `Not saved: ${item.error}`, bad: true,
   };
   state.view = "journal";
@@ -1318,10 +1457,11 @@ function takeShare() {
   if (!entry) return;
   const id = newId();
   const date = localDate(now);
-  if (editorChanged()) {
+  if (unsaved()) {
     state.outbox.push({ id, date, text: trimLineEnds(entry.text), attempts: 0, next: Date.now() });
     persistOutbox();
-    state.editor.status = "Your unsaved text is still here. The page you shared is a separate entry.";
+    state.editor.note = "The page you shared is a separate entry. This one is still open.";
+    state.editor.status = state.editor.note;
   } else {
     // The blank template, not the shared text: a share counts as unsaved text.
     const template = `*** \n${timestamp}\n`;
@@ -1336,7 +1476,12 @@ async function start() {
   const draft = readStored(DRAFT_KEY, null);
   if (draft && draft.mode) {
     state.editor = { ...draft, status: "Restored your unsaved text.", bad: false };
+    if (draft.mode === "edit" && draft.opened === undefined) state.editor.opened = draft.original;
+    // Already in the journal: open the journal, not the editor.
+    if (draft.mode === "edit" && !draft.conflict && !unsaved()) state.editor = null;
+    persistDraft();
   }
+  const restored = state.editor;
   takeShare();
   // Show the editor before the journal has loaded. Otherwise an entry started
   // in the meantime would overwrite the draft.
@@ -1355,6 +1500,7 @@ async function start() {
   }
   flushOutbox(true);
   loadMonths();
+  if (restored && state.editor === restored) autosave();
 }
 
 $("add-entry").addEventListener("click", () => openNew(false));
@@ -1370,14 +1516,20 @@ $("month-picker").addEventListener("change", (e) => {
 });
 window.addEventListener("online", () => {
   flushOutbox(true);
+  retryEditor();
   resume();
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") return;
+  if (document.visibilityState !== "visible") {
+    autosave(); // often the last sign before a phone closes the app
+    return;
+  }
   flushOutbox(true);
+  retryEditor();
   refreshConflicts();
   resume();
 });
+window.addEventListener("pagehide", autosave);
 setInterval(renderSyncStatus, 2000); // lets "✓ Saved" settle to "✓ All saved"
 new ResizeObserver(([item]) => {
   // Scrolling to a day or the editor clears the sticky top bar, however tall

@@ -438,6 +438,47 @@ class RetryTests(TempJournal):
         self.assertEqual(self.journal.create_entry("abc", dt.date(2027, 3, 1), "*** Written\n"), "duplicate")
         self.assertEqual(self.read(2027).count("*** Written"), 1)
 
+    def test_reused_id_with_other_text_is_a_conflict(self):
+        self.write(2027, sample())
+        day = dt.date(2027, 3, 1)
+        self.journal.create_entry("abc", day, "*** One\n")
+        before = self.read(2027)
+        with self.assertRaises(Conflict):
+            self.journal.create_entry("abc", day, "*** Two\n")
+        self.assertEqual(self.read(2027), before)
+
+    def test_discard_removes_only_that_entry_for_good(self):
+        self.write(2027, sample() + "*** Same\n")
+        before, day = self.read(2027), dt.date(2027, 3, 1)
+        self.journal.create_entry("abc", day, "*** Same\n")
+        self.journal.discard_entry("abc", day, "*** Same\n", 1)
+        self.assertEqual(self.read(2027), before)
+        self.journal.discard_entry("abc", day, "*** Same\n", 1)  # a retry
+        with self.assertRaises(Conflict):
+            self.journal.create_entry("abc", day, "*** Same\n")  # a late create
+        self.assertEqual(self.read(2027), before)
+
+    def test_discard_without_knowing_if_the_create_arrived(self):
+        self.write(2027, sample())
+        before, day = self.read(2027), dt.date(2027, 3, 1)
+        self.journal.create_entry("arrived", day, "*** One\n\n")
+        self.journal.discard_entry("arrived", day, None, 0)
+        self.journal.discard_entry("lost", day, None, 0)
+        self.assertEqual(self.read(2027), before)
+        self.journal.create_entry("edited", day, "*** Two\n")
+        self.journal.edit_entry(day, "*** Two\n", 0, "*** Two, edited in Emacs\n")
+        with self.assertRaises(Conflict):
+            self.journal.discard_entry("edited", day, None, 0)
+        self.assertIn("*** Two, edited in Emacs\n", self.read(2027))
+
+    def test_edit_names_the_entry_it_saved(self):
+        self.write(2027, sample() + "*** a\n*** b\n*** c")
+        day = dt.date(2027, 3, 1)
+        self.assertEqual(self.journal.edit_entry(day, "*** b\n", 0, "*** a\n"),
+                         {"text": "*** a\n", "occurrence": 1})
+        self.assertEqual(self.journal.edit_entry(day, "*** c", 0, "*** d\n"),
+                         {"text": "*** d", "occurrence": 0})  # the file's last line, unterminated
+
     def test_crash_before_write(self):
         self.write(2027, sample())
         ids_path = os.path.join(self.tmp, "state", "recent-ids.json")

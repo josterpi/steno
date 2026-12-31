@@ -5,7 +5,8 @@
 // always tried first, so a new version shows up on the next open.
 
 const CACHE = "steno-shell";
-const SHELL = ["/", "/static/app.css", "/static/app.js", "/manifest.webmanifest", "/static/icon-192.png"];
+const SHELL = ["/", "/static/app.css", "/static/share.js", "/static/app.js", "/manifest.webmanifest",
+               "/static/icon-192.png"];
 const TIMEOUT = 4000; // ms before a slow connection falls back to the stored page
 
 self.addEventListener("install", (event) => {

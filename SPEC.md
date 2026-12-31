@@ -56,6 +56,16 @@ Body text, lists, anything.
 - **+ Entry** and **+ Todo** are fixed at the bottom, within thumb reach. Each
   opens a textarea with the heading already started and the cursor in place.
 
+**Sharing**
+- The manifest's share target and a bookmarklet both open `/?title=&text=&url=`.
+- A share opens as an unsaved new entry: the title as the heading, tagged
+  `:read:`, then the timestamp and an org link, with the cursor below, ready for
+  a note.
+- A share never replaces unsaved text. If there is some, it stays in the editor
+  and the share is saved at once through the outbox.
+- Shared text is untrusted. It must not be able to add headings or break the
+  link, and only `http:` and `https:` addresses become links.
+
 **Open todos**
 - Every open todo from the current and previous year's files, each linking to
   its day.

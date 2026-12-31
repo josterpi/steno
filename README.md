@@ -26,6 +26,10 @@ to named Tailscale users.
   `CLOSED: [...]` line, as Emacs does.
 - **Checkboxes:** `- [ ]` items show as checkboxes. Tap one to save it as
   `- [X]`, or back; tap anywhere else in the entry to edit the text.
+- **Sharing:** share a page to the installed app from another app on the phone,
+  or with a bookmarklet on a computer. It opens as a new entry tagged `:read:`,
+  with a link to the page, ready for a note. If you have unsaved text open, that
+  stays, and the shared page is saved at once as an entry of its own.
 - **Scrolling back** loads earlier days, continuing into last year's file.
   A month picker jumps to any month.
 - **Open todos** from this year and last year, each linking to its day.
@@ -206,6 +210,15 @@ the journal is not shown, but new entries can be written, and are sent once it
 is back. Only the page is stored for this, never journal text (apart from
 unsaved text).
 
+The installed app is also in Android's share sheet. If it is missing after an
+update, reinstall the app, but first save any draft and let unsent entries go
+through. On a computer, a bookmark with this address shares the current page
+(put in your own host):
+
+```
+javascript:(()=>{open('https://HOST/?'+new URLSearchParams({title:document.title,url:location.href}))})()
+```
+
 For another journal, add another file in `instances/` with a different
 `COMPOSE_PROJECT_NAME` and its own `STENO_DIR` and `STENO_PATTERN`, and run the
 same commands with it.
@@ -231,7 +244,7 @@ STENO_SAMPLE=~/path/to/a-journal.org uv run python -m unittest discover -s tests
 The second form also checks that a real journal (copied to a temp
 directory, never modified) round-trips byte for byte and that editing an
 entry changes no other bytes. The tests of `steno.el` are skipped if Emacs is not
-installed.
+installed, and those of `share.js` if Node is not.
 
 ## Status
 

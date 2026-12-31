@@ -334,6 +334,7 @@ function renderJournal() {
 }
 
 function render() {
+  const typing = document.activeElement?.id === "editor-text" ? document.activeElement : null;
   const journal = state.view === "journal";
   $("journal-view").hidden = !journal;
   $("todos-view").hidden = journal;
@@ -345,6 +346,11 @@ function render() {
   document.body.classList.toggle("composing", !!state.editor);
   const textarea = $("editor-text");
   if (textarea) autosize(textarea);
+  // The editor was drawn anew: keep the cursor where it was.
+  if (textarea && typing && textarea !== typing && textarea.value === typing.value) {
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(typing.selectionStart, typing.selectionEnd);
+  }
 }
 
 function toggleDay(key) {
@@ -1299,14 +1305,48 @@ async function refreshConflicts() {
 
 // --- Start -----------------------------------------------------------------
 
+/**
+ * Take what another app shared (/?title=...&text=...&url=...). It opens as a
+ * new entry, not saved yet; if there is unsaved text in the editor, that stays
+ * and the share goes to the outbox as an entry of its own. Either way it is
+ * stored before it leaves the address, so a reload neither loses nor repeats it.
+ */
+function takeShare() {
+  const now = new Date();
+  const timestamp = orgTimestamp(now);
+  const entry = shareEntry(Object.fromEntries(new URLSearchParams(location.search)), timestamp);
+  if (!entry) return;
+  const id = newId();
+  const date = localDate(now);
+  if (editorChanged()) {
+    state.outbox.push({ id, date, text: trimLineEnds(entry.text), attempts: 0, next: Date.now() });
+    persistOutbox();
+    state.editor.status = "Your unsaved text is still here. The page you shared is a separate entry.";
+  } else {
+    // The blank template, not the shared text: a share counts as unsaved text.
+    const template = `*** \n${timestamp}\n`;
+    state.editor = { mode: "new", todo: false, id, date, template, text: entry.text, cursor: entry.cursor };
+    persistDraft();
+  }
+  history.replaceState(null, "", location.pathname);
+}
+
 async function start() {
   state.outbox = readStored(OUTBOX_KEY, []);
   const draft = readStored(DRAFT_KEY, null);
-  await showRecent();
-  for (const item of state.outbox) ensureDay(item.date);
   if (draft && draft.mode) {
     state.editor = { ...draft, status: "Restored your unsaved text.", bad: false };
   }
+  takeShare();
+  // Show the editor before the journal has loaded. Otherwise an entry started
+  // in the meantime would overwrite the draft.
+  const opened = state.editor;
+  if (opened) {
+    render();
+    if (opened.status === undefined) focusEditor(opened.cursor); // a share, ready for a note
+  }
+  await showRecent();
+  for (const item of state.outbox) ensureDay(item.date);
   render();
   if (state.editor) {
     const form = document.querySelector(".editor");

@@ -54,10 +54,16 @@ class InstallTests(AppBase):
             with self.client.get(icon["src"]) as r:
                 self.assertEqual((r.status_code, r.mimetype), (200, "image/png"))
 
+    def test_manifest_accepts_shares(self):
+        target = self.client.get("/manifest.webmanifest").get_json()["share_target"]
+        # A form POST would be refused by check_writes().
+        self.assertEqual((target["action"], target["method"]), ("/", "GET"))
+        self.assertEqual(target["params"], {"title": "title", "text": "text", "url": "url"})
+
     def test_service_worker_is_at_the_root_and_its_files_exist(self):
         with self.client.get("/sw.js") as r:
             self.assertEqual((r.status_code, r.mimetype), (200, "text/javascript"))
-            shell = re.search(r"SHELL = (\[.*?\])", r.get_data(as_text=True)).group(1)
+            shell = re.search(r"SHELL = (\[.*?\])", r.get_data(as_text=True), re.S).group(1)
         for path in json.loads(shell):
             with self.client.get(path) as r:
                 self.assertEqual(r.status_code, 200, path)

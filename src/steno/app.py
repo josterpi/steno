@@ -141,6 +141,10 @@ def create_app(
             background_color="#f7f5f0", theme_color="#f7f5f0",
             icons=[{"src": f"/static/{file}", "sizes": sizes, "type": "image/png", "purpose": purpose}
                    for file, sizes, purpose in icons],
+            # Lists the app in the phone's share sheet. A GET: the page reads the
+            # share from its own address (share.js).
+            share_target={"action": "/", "method": "GET",
+                          "params": {"title": "title", "text": "text", "url": "url"}},
         )
         response.mimetype = "application/manifest+json"
         return response

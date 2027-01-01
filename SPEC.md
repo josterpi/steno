@@ -52,6 +52,9 @@ Body text, lists, anything.
 - Tap a `TODO` keyword to make it `DONE`, and again to reverse it.
 - `- [ ]` list items show as checkboxes. Tapping one saves it as `- [X]`, or
   back; tapping elsewhere in the entry edits it.
+- Org links (`[[address]]`, `[[address][description]]`) to `http:` and `https:`
+  addresses show as links. Tapping one opens it in a new tab, not the editor.
+  Other org links show as written.
 - The editor has buttons to add a checkbox and an org timestamp.
 - **+ Entry** and **+ Todo** are fixed at the bottom, within thumb reach. Each
   opens a textarea with the heading already started and the cursor in place.

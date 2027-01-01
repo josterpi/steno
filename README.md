@@ -32,6 +32,9 @@ to named Tailscale users.
   `CLOSED: [...]` line, as Emacs does.
 - **Checkboxes:** `- [ ]` items show as checkboxes. Tap one to save it as
   `- [X]`, or back; tap anywhere else in the entry to edit the text.
+- **Links:** org links to web pages, `[[https://...][description]]`, show as their
+  description. Tap one to open the page. Other org links, such as `file:`, show
+  as written.
 - **Sharing:** share a page to the installed app from another app on the phone,
   or with a bookmarklet on a computer. It opens as a new entry tagged `:read:`,
   with a link to the page, ready for a note. If you have unsaved text open, that

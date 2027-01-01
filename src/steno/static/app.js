@@ -165,6 +165,23 @@ function button(className, text, onClick) {
   return b;
 }
 
+/** Add text to a node, with its org links as links. */
+function appendText(node, text) {
+  for (const piece of orgLinks(text)) {
+    if (!piece.href) {
+      node.append(piece.text);
+      continue;
+    }
+    const a = el("a", "org-link", piece.text);
+    a.href = piece.href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.addEventListener("click", (e) => e.stopPropagation()); // must not open the editor
+    node.append(a);
+  }
+  return node;
+}
+
 const TIMESTAMP_LINE = /^\[\d{4}-\d{2}-\d{2} \w{3} (\d{1,2}:\d{2})\]$/;
 const TAGS = /\s+(:[\w@#%:]+:)\s*$/;
 
@@ -200,9 +217,9 @@ function renderEntry(key, entry, onOpen) {
   }
   const tags = title.match(TAGS);
   if (tags) title = title.slice(0, tags.index);
-  heading.append(el("span", "entry-title", title));
+  heading.append(appendText(el("span", "entry-title"), title));
   if (tags) heading.append(el("span", "entry-tags", tags[1]));
-  article.setAttribute("aria-label", title);
+  article.setAttribute("aria-label", plainLinks(title));
 
   article.append(heading);
   if (body.some((line) => line.trim())) article.append(renderBody(key, entry, body, lines.length - body.length));
@@ -212,11 +229,12 @@ function renderEntry(key, entry, onOpen) {
 /** Entry text, with "- [ ]" items as checkboxes. `first` is the body's line number in the entry. */
 function renderBody(key, entry, body, first) {
   const pre = el("pre", "entry-body");
+  let text = ""; // since the last checkbox: a link may continue on the next line
   body.forEach((line, i) => {
-    if (i) pre.append("\n");
+    if (i) text += "\n";
     const m = line.match(LIST_ITEM);
     if (!m || !/^\[[ xX]\]/.test(m[6] ?? "")) { // "[-]" (partly done) stays as text
-      pre.append(line);
+      text += line;
       return;
     }
     const at = m[0].length - m[6].length;
@@ -224,15 +242,17 @@ function renderBody(key, entry, body, first) {
     const box = el("input");
     box.type = "checkbox";
     box.checked = line[at + 1] !== " ";
-    box.setAttribute("aria-label", rest.trim());
+    box.setAttribute("aria-label", plainLinks(rest.trim()));
     box.addEventListener("change", () => tickItem(key, entry, first + i, at + 1, box));
     // The label is a larger tap target. Taps on it must not open the editor.
     const target = el("label", "check");
     target.addEventListener("click", (e) => e.stopPropagation());
     target.append(box);
-    pre.append(m[2] ? m[1] : line.slice(0, at), target, rest); // the box replaces a "-", not a number
+    appendText(pre, text + (m[2] ? m[1] : line.slice(0, at))); // the box replaces a "-", not a number
+    pre.append(target);
+    text = rest;
   });
-  return pre;
+  return appendText(pre, text);
 }
 
 function autosize(textarea) {
@@ -270,7 +290,7 @@ function renderDay(day) {
   header.append(el("span", "day-count", n === 1 ? "1 entry" : `${n} entries`));
 
   const body = el("div", "day-body");
-  if (day.pre_text.trim()) body.append(el("pre", "pre-text", day.pre_text.replace(/\n$/, "")));
+  if (day.pre_text.trim()) body.append(appendText(el("pre", "pre-text"), day.pre_text.replace(/\n$/, "")));
   let editorShown = false;
   for (const entry of day.entries) {
     if (isEditing(day.key, entry)) {

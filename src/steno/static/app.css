@@ -183,6 +183,7 @@ button {
 .entry-title { flex: 1 1 auto; min-width: 0; }
 .entry-tags { color: var(--muted); font-weight: 400; font-size: 0.85rem; }
 .entry-body { margin-top: 0.3rem; }
+.org-link { color: var(--accent); overflow-wrap: anywhere; }
 .check {
   /* A generous tap target around the box, without making the line taller. */
   margin: -0.3rem -0.3rem -0.3rem -0.45rem;
